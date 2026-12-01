@@ -25,6 +25,27 @@ the middle, and hardware-style keys under your thumb.
 
    "Also sign in to Vault" reuses the same login for the other server, if it's set up.
 
+### Your servers are preloaded
+
+The build fills in both addresses and your username from three GitHub **repository variables**
+(Settings → Secrets and variables → Actions → Variables): `OMB_HOME_URL`, `OMB_VAULT_URL`, `OMB_USERNAME`.
+They're baked into the .ipa, not committed, so your tailnet names never land in git history. Change a variable and
+re-run the workflow to point the app somewhere else; you can still edit the address on the sign-in screen.
+
+## Face ID passkeys
+
+The first time you open the app after signing in, it offers to switch to Face ID sign-in. One Face ID check makes
+a P-256 key for each server inside the iPhone's Secure Enclave and registers only the public half with that server
+(`/api/v1/auth/passkeys`, in the Vault backend). From then on, when a session ends the sign-in screen asks for
+Face ID instead of a password: the server sends a single-use, 2-minute challenge, and the phone signs it together
+with the server's host name, so a signature can't be replayed or used against another server.
+
+- The private key can't leave the phone, isn't in iCloud or backups, and needs Face ID or the passcode for every use.
+- Your password still works as a fallback ("Use password instead"), for example on a new phone.
+- Settings shows each server's passkey and can remove it (on the server too).
+- These aren't iCloud-synced passkeys: those need a paid Apple developer team and Associated Domains, which a
+  sideloaded app can't have. The protection is the same, but each iPhone gets its own key.
+
 ## How it connects
 
 - The app does **not** contain or ask for any Tailscale key. It rides on the Tailscale app's VPN and only checks
@@ -37,10 +58,10 @@ the middle, and hardware-style keys under your thumb.
 
 ## Security and privacy
 
-- **No secrets in the repo.** Server addresses are typed in on the phone. CI runs gitleaks over the full git
+- **No secrets in the repo.** Server addresses come from repository variables at build time, not git. CI runs gitleaks over the full git
   history before every build, and `.gitignore` blocks env files, keys and local xcconfigs.
 - **Tokens:** the refresh token sits in the Keychain (`AfterFirstUnlockThisDeviceOnly`, not synced, not in
-  backups). The access token is memory-only. Passwords are never stored; iOS Passwords can autofill the form.
+  backups). The access token is memory-only. Passwords are never stored; with Face ID passkeys set up you don't type one at all.
 - **Sign out** revokes the session on the server, not just on the phone.
 - **Errors** shown to you are plain sentences. Server error text, URLs and stack traces are never displayed.
 - **Cached data** (device names, list, agenda, notifications) is written with complete file protection,

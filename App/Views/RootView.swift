@@ -15,6 +15,7 @@ struct RootView: View {
             Palette.shell.ignoresSafeArea()
             VStack(spacing: Space.m) {
                 LCDStrip(link: model.activeLink)
+                    .sheet(isPresented: $model.showPasskeySetup) { PasskeySetupSheet() }
                 ScreenFrame { screen }
                 KeyDeck(homeMode: modeBinding($homeMode, fallback: HomeMode.devices),
                         vaultMode: modeBinding($vaultMode, fallback: VaultMode.status),

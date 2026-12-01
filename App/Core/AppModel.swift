@@ -2,6 +2,7 @@ import Combine
 import Foundation
 import LocalAuthentication
 import SwiftUI
+import UIKit
 
 /// Face ID / passcode lock. Locks on cold launch and after the app has been in the background
 /// longer than the grace period. Uses deviceOwnerAuthentication so a failed Face ID falls back
@@ -66,6 +67,9 @@ final class AppModel: ObservableObject {
         didSet { UserDefaults.standard.set(target.rawValue, forKey: "ui.target"); kick() }
     }
     @Published var lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
+    /// Asks once per launch to switch a signed-in server to Face ID passkey sign-in.
+    @Published var showPasskeySetup = false
+    private var passkeyPromptedThisLaunch = false
 
     private var poller: Task<Void, Never>?
     private var powerObserver: NSObjectProtocol?
@@ -111,6 +115,7 @@ final class AppModel: ObservableObject {
     func resume() {
         lock.willBecomeActive()
         restartPolling()
+        maybePromptPasskey()
     }
 
     func pause() {
@@ -140,16 +145,98 @@ final class AppModel: ObservableObject {
         }
         l.signedIn = true
         l.phase = .idle
+        UserDefaults.standard.set(username, forKey: "username.\(t.rawValue)")
         if alsoOther {
             let other = link(t == .home ? .vault : .home)
             if other.isConfigured, !other.signedIn {
                 await other.applyAddress()
                 if (try? await other.client.signIn(username: username, password: password)) != nil {
                     other.signedIn = true
+                    UserDefaults.standard.set(username, forKey: "username.\(other.target.rawValue)")
                 }
             }
         }
         await refreshActive()
+        passkeyPromptedThisLaunch = false
+        maybePromptPasskey()
+    }
+
+    // MARK: passkeys
+
+    func hasPasskey(_ t: Target) -> Bool { Passkey.info(t) != nil }
+
+    /// Signed-in servers that still use a password.
+    var serversWithoutPasskey: [Target] {
+        Target.allCases.filter { link($0).signedIn && Passkey.info($0) == nil }
+    }
+
+    func maybePromptPasskey() {
+        guard !passkeyPromptedThisLaunch, !lock.locked, Passkey.available, !serversWithoutPasskey.isEmpty else { return }
+        passkeyPromptedThisLaunch = true
+        showPasskeySetup = true
+    }
+
+    /// One Face ID check, then a passkey for every signed-in server that doesn't have one.
+    /// Returns the servers that failed.
+    func setUpPasskeys() async throws -> [Target] {
+        let targets = serversWithoutPasskey
+        guard !targets.isEmpty else { return [] }
+        let ctx: LAContext
+        do { ctx = try await Passkey.authenticate(reason: "Turn on Face ID sign-in for Home and Vault") }
+        catch Passkey.Failure.cancelled { throw APIError.cancelled }
+        catch { throw APIError.passkeyUnavailable }
+        var failed: [Target] = []
+        for t in targets {
+            let l = link(t)
+            do {
+                let id = try await BackgroundGuard.run("omb.passkey") {
+                    try await l.client.registerPasskey(name: UIDevice.current.name, context: ctx)
+                }
+                let user = UserDefaults.standard.string(forKey: "username.\(t.rawValue)") ?? ""
+                Passkey.saveInfo(.init(credentialID: id, username: user, createdAt: Date()), t)
+            } catch {
+                failed.append(t)
+            }
+        }
+        return failed
+    }
+
+    /// Face ID sign-in. Signs in to the other server too when it also has a passkey and is signed out.
+    func signInWithPasskey(_ t: Target) async throws {
+        guard Passkey.info(t) != nil else { throw APIError.signedOut }
+        let ctx: LAContext
+        do { ctx = try await Passkey.authenticate(reason: "Sign in to \(t.title)") }
+        catch Passkey.Failure.cancelled { throw APIError.cancelled }
+        catch { throw APIError.passkeyUnavailable }
+        for target in [t, t == .home ? Target.vault : Target.home] {
+            let l = link(target)
+            guard let info = Passkey.info(target), l.isConfigured, !l.signedIn else { continue }
+            await l.applyAddress()
+            do {
+                try await BackgroundGuard.run("omb.passkey") { try await l.client.signInWithPasskey(info, context: ctx) }
+                l.signedIn = true
+                l.phase = .idle
+            } catch {
+                if (error as? APIError) == .passkeyRejected { Passkey.remove(target) }
+                if target == t { throw error }
+            }
+        }
+        await refreshActive()
+    }
+
+    /// Removes the passkey from the server (if we can reach it) and from this iPhone.
+    func removePasskey(_ t: Target) async {
+        let l = link(t)
+        if l.signedIn, let info = Passkey.info(t) {
+            struct Key: Decodable { let id: String; let credentialId: String }
+            struct Keys: Decodable { let passkeys: [Key] }
+            if let keys: Keys = try? await l.client.get("auth/passkeys"),
+               let mine = keys.passkeys.first(where: { $0.credentialId == info.credentialID }) {
+                try? await l.client.delete("auth/passkeys/\(mine.id)")
+            }
+        }
+        Passkey.remove(t)
+        objectWillChange.send()
     }
 
     func signOut(_ t: Target) async {
@@ -164,6 +251,7 @@ final class AppModel: ObservableObject {
         let l = link(t)
         guard value != l.address else { return }
         if l.signedIn { await signOut(t) }        // a session is tied to one server
+        Passkey.remove(t)                         // and so is its passkey
         l.address = value
         await l.applyAddress()
     }

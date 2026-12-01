@@ -55,6 +55,7 @@ private struct ServerSection: View {
     var body: some View {
         Section {
             LabeledContent("Address", value: link.isConfigured ? link.host : "Not set")
+            PasskeyRow(target: link.target, signedIn: link.signedIn)
             if link.signedIn {
                 Button("Sign out of \(link.target.title)", role: .destructive) { confirmSignOut = true }
                     .confirmationDialog("Sign out of \(link.target.title)?", isPresented: $confirmSignOut, titleVisibility: .visible) {
@@ -67,6 +68,61 @@ private struct ServerSection: View {
             }
         } header: {
             Label(link.target.title, systemImage: link.target.icon)
+        }
+    }
+}
+
+private struct PasskeyRow: View {
+    let target: Target
+    let signedIn: Bool
+    @EnvironmentObject private var model: AppModel
+    @State private var busy = false
+    @State private var note: String?
+    @State private var confirmRemove = false
+
+    var body: some View {
+        let info = Passkey.info(target)
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Label("Face ID sign-in", systemImage: "faceid")
+                Spacer()
+                if busy { ProgressView() }
+                else if let info {
+                    Text("On since \(info.createdAt.formatted(date: .abbreviated, time: .omitted))")
+                        .foregroundColor(Palette.faint)
+                } else if signedIn {
+                    Button("Set up") { setUp() }
+                } else {
+                    Text("Off").foregroundColor(Palette.faint)
+                }
+            }
+            if let note { Text(note).font(TypeScale.caption).foregroundColor(Palette.danger) }
+            if info != nil {
+                Button("Remove passkey", role: .destructive) { confirmRemove = true }
+                    .font(TypeScale.caption).buttonStyle(.borderless).disabled(busy)
+            }
+        }
+        .confirmationDialog("Remove the \(target.title) passkey?", isPresented: $confirmRemove, titleVisibility: .visible) {
+            Button("Remove passkey", role: .destructive) {
+                Task { busy = true; await model.removePasskey(target); busy = false }
+            }
+        } message: {
+            Text("You'll sign in to \(target.title) with your password until you set it up again.")
+        }
+    }
+
+    private func setUp() {
+        busy = true
+        note = nil
+        Task {
+            do {
+                let failed = try await model.setUpPasskeys()
+                note = failed.contains(target) ? "Couldn't reach \(target.title). Try again when it's online." : nil
+            } catch APIError.cancelled {
+            } catch {
+                note = ((error as? APIError) ?? .passkeyUnavailable).message
+            }
+            busy = false
         }
     }
 }

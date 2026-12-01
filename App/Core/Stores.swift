@@ -46,7 +46,7 @@ final class Link: ObservableObject {
     init(target: Target) {
         self.target = target
         client = APIClient(target: target)
-        address = UserDefaults.standard.string(forKey: "address.\(target.rawValue)") ?? ""
+        address = UserDefaults.standard.string(forKey: "address.\(target.rawValue)") ?? target.defaultAddress
         signedIn = Keychain.read(account: "refresh.\(target.rawValue)") != nil
         Task { await self.applyAddress() }
     }
