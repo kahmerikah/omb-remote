@@ -1,0 +1,15 @@
+*.xcodeproj/
+build/
+Payload/
+*.ipa
+.DS_Store
+xcuserdata/
+# Never commit local config, keys or env files
+*.xcconfig
+!Shared.xcconfig
+.env
+.env.*
+*.pem
+*.p12
+*.mobileprovision
+*.key
