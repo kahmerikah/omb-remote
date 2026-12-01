@@ -5,6 +5,18 @@ enum Target: String, CaseIterable, Codable, Identifiable {
     var id: String { rawValue }
     var title: String { self == .home ? "Home" : "Vault" }
     var icon: String { self == .home ? Icon.home : Icon.vault }
+    /// Address baked in at build time (see README); empty when the build had none.
+    var defaultAddress: String {
+        let key = self == .home ? "OMBDefaultHomeURL" : "OMBDefaultVaultURL"
+        let v = (Bundle.main.object(forInfoDictionaryKey: key) as? String ?? "").trimmingCharacters(in: .whitespaces)
+        return v.hasPrefix("$(") ? "" : v
+    }
+
+    static var defaultUsername: String {
+        let v = Bundle.main.object(forInfoDictionaryKey: "OMBDefaultUsername") as? String ?? ""
+        return v.hasPrefix("$(") ? "" : v
+    }
+
     var placeholder: String {
         self == .home ? "http://your-pc.your-tailnet.ts.net:5000" : "https://your-vault.your-tailnet.ts.net"
     }

@@ -1,4 +1,5 @@
 import Foundation
+import LocalAuthentication
 import UIKit
 
 /// User-facing errors. Raw server text, stack traces and URLs are never shown.
@@ -15,6 +16,8 @@ enum APIError: Error, Equatable {
     case server(Int)
     case badResponse
     case cancelled
+    case passkeyUnavailable
+    case passkeyRejected
 
     var message: String {
         switch self {
@@ -30,6 +33,8 @@ enum APIError: Error, Equatable {
         case .server: return "The server hit a problem. Try again in a moment."
         case .badResponse: return "The server sent something unexpected."
         case .cancelled: return "Cancelled."
+        case .passkeyUnavailable: return "This iPhone needs a passcode set before it can hold a passkey."
+        case .passkeyRejected: return "The server didn't accept this iPhone's passkey. Sign in with your password to set it up again."
         }
     }
 }
@@ -111,6 +116,50 @@ actor APIClient {
                                              bearer: nil, isLogin: true)
         Keychain.save(pair.refreshToken, account: account)
         accessToken = pair.accessToken
+    }
+
+    // MARK: passkeys (see Passkey.swift and backend/passkeys)
+
+    private struct Challenge: Decodable { let challengeId: String; let challenge: String }
+
+    private var signingHost: String { (base?.host ?? "").lowercased() }
+
+    /// Registers this iPhone's Secure Enclave key. Needs a signed-in session; `context` is an evaluated Face ID check.
+    func registerPasskey(name: String, context: LAContext) async throws -> String {
+        let ch: Challenge = try await post("auth/passkeys/register/begin")
+        let (credentialID, publicKey): (String, Data)
+        do { (credentialID, publicKey) = try Passkey.create(target) } catch { throw APIError.passkeyUnavailable }
+        let msg = Passkey.message(purpose: "register", host: signingHost, challenge: ch.challenge)
+        let sig: Data
+        do { sig = try Passkey.sign(target, msg, context: context) } catch { Passkey.remove(target); throw APIError.passkeyUnavailable }
+        do {
+            let _: Empty = try await post("auth/passkeys/register/finish", [
+                "challenge_id": ch.challengeId, "credential_id": credentialID,
+                "public_key": Passkey.b64url(publicKey), "signature": Passkey.b64url(sig), "name": name,
+            ])
+        } catch {
+            Passkey.remove(target)
+            throw error
+        }
+        return credentialID
+    }
+
+    /// Passwordless sign-in: the server's one-time challenge, signed after Face ID.
+    func signInWithPasskey(_ info: Passkey.Info, context: LAContext) async throws {
+        let ch: Challenge = try await send("auth/passkeys/login/begin", method: "POST",
+                                           body: ["identity": info.username], bearer: nil, isLogin: true)
+        let msg = Passkey.message(purpose: "login", host: signingHost, challenge: ch.challenge)
+        let sig: Data
+        do { sig = try Passkey.sign(target, msg, context: context) } catch { throw APIError.passkeyUnavailable }
+        do {
+            let pair: TokenPair = try await send("auth/passkeys/login/finish", method: "POST", body: [
+                "challenge_id": ch.challengeId, "credential_id": info.credentialID, "signature": Passkey.b64url(sig),
+            ], bearer: nil, isLogin: true)
+            Keychain.save(pair.refreshToken, account: account)
+            accessToken = pair.accessToken
+        } catch APIError.badCredentials {
+            throw APIError.passkeyRejected
+        }
     }
 
     func signOut() async {

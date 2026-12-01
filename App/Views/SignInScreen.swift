@@ -13,7 +13,13 @@ struct SignInScreen: View {
     @State private var busy = false
     @State private var error: APIError?
     @State private var shake: CGFloat = 0
+    @State private var usePassword = false
+    @State private var triedFaceID = false
+    @Environment(\.scenePhase) private var scenePhase
     @FocusState private var focus: Field?
+
+    private var hasPasskey: Bool { Passkey.info(link.target) != nil && link.isConfigured }
+    private var showPasswordForm: Bool { !hasPasskey || usePassword }
 
     private enum Field { case address, username, password }
 
@@ -32,6 +38,7 @@ struct SignInScreen: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
 
+                if showPasswordForm {
                 VStack(spacing: Space.s) {
                     field("Server address", text: $address, field: .address) {
                         TextField(link.target.placeholder, text: $address)
@@ -67,14 +74,42 @@ struct SignInScreen: View {
                     .buttonStyle(PrimaryButtonStyle(busy: busy))
                     .disabled(busy || address.isEmpty || username.isEmpty || password.isEmpty)
                     .modifier(Shake(animatableData: shake))
+                if hasPasskey {
+                    Button("Use Face ID instead") { withAnimation { usePassword = false }; error = nil }
+                        .font(TypeScale.title).foregroundColor(Palette.textDim)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                }
+                } else {
+                    if let error {
+                        Text(error.message).font(TypeScale.body).foregroundColor(Palette.danger)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Button(action: faceID) { Label("Sign in with Face ID", systemImage: "faceid") }
+                        .buttonStyle(PrimaryButtonStyle(busy: busy))
+                        .disabled(busy)
+                        .modifier(Shake(animatableData: shake))
+                    Button("Use password instead") {
+                        withAnimation { usePassword = true }
+                        error = nil
+                        focus = .password
+                    }
+                    .font(TypeScale.title).foregroundColor(Palette.textDim)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                }
             }
         }
         .scrollDismissesKeyboard(.interactively)
         .onAppear {
             address = link.address
-            if let e = link.error, e == .signedOut { error = e }
-            focus = address.isEmpty ? .address : (username.isEmpty ? .username : .password)
+            if username.isEmpty { username = Target.defaultUsername }
+            if let e = link.error, e == .signedOut, !hasPasskey { error = e }
+            if showPasswordForm {
+                focus = address.isEmpty ? .address : (username.isEmpty ? .username : .password)
+            } else if scenePhase == .active {
+                autoFaceID()
+            }
         }
+        .onChange(of: scenePhase) { phase in if phase == .active && !showPasswordForm { autoFaceID() } }
     }
 
     private func field<F: View>(_ title: String, text: Binding<String>, field: Field, @ViewBuilder _ input: () -> F) -> some View {
@@ -107,6 +142,32 @@ struct SignInScreen: View {
                 Haptics.success()
             } catch {
                 fail((error as? APIError) ?? .unreachable)
+            }
+            busy = false
+        }
+    }
+
+    /// Offer Face ID by itself once, only when the app is really in front (not under a call banner).
+    private func autoFaceID() {
+        guard !triedFaceID, !busy else { return }
+        triedFaceID = true
+        faceID()
+    }
+
+    private func faceID() {
+        guard !busy else { return }
+        busy = true
+        error = nil
+        Task {
+            do {
+                try await model.signInWithPasskey(link.target)
+                Haptics.success()
+            } catch APIError.cancelled {
+                // Face ID dismissed: leave the button there.
+            } catch {
+                let e = (error as? APIError) ?? .unreachable
+                if e == .passkeyRejected { usePassword = true }
+                fail(e)
             }
             busy = false
         }
