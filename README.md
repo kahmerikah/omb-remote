@@ -19,18 +19,23 @@ the middle, and hardware-style keys under your thumb.
 1. Push to `main`. GitHub Actions scans for secrets, builds an unsigned `OMBRemote.ipa`, and attaches it to the
    **latest** release.
 2. Install it with Sling, the same way as PhotoSift.
-3. Turn on Tailscale on the iPhone, open $ØMB, and sign in to each server:
-   - Home: `http://<your-pc>.<tailnet>.ts.net:5000` (the hub from `.homehub/start-homehub.ps1`)
-   - Vault: `https://<vault>.<tailnet>.ts.net`
+3. Turn on Tailscale on the iPhone. On your PC, open $ØMB Home and choose **Pair $ØMB Remote**, then scan the QR
+   code with the iPhone camera. $ØMB opens, shows both servers, and fills them in when you tap "Use these servers".
+4. Sign in to Home. "Also sign in to Vault" reuses the same login for Vault.
 
-   "Also sign in to Vault" reuses the same login for the other server, if it's set up.
+### Addresses come from $ØMB Home
 
-### Your servers are preloaded
+$ØMB Home is the source of truth. The app has no server names built in, and nothing about your tailnet is in this
+repo or the build.
 
-The build fills in both addresses and your username from three GitHub **repository variables**
-(Settings → Secrets and variables → Actions → Variables): `OMB_HOME_URL`, `OMB_VAULT_URL`, `OMB_USERNAME`.
-They're baked into the .ipa, not committed, so your tailnet names never land in git history. Change a variable and
-re-run the workflow to point the app somewhere else; you can still edit the address on the sign-in screen.
+- **Pairing link.** The QR code is `ombremote://pair?home=…&vault=…&user=…`, with no keys or tokens in it. The app
+  only accepts tailnet addresses (`*.ts.net` or `100.64.0.0/10`) and always asks before using them, so a stray QR
+  code can't point the remote at someone else's server.
+- **Kept in sync.** After you sign in to Home, and once per launch, the app reads `GET /api/v1/remote/config` from
+  the hub (login required) and fills in the Vault address. On the hub this comes from `REMOTE_VAULT_URL`, or
+  `SYNC_PEER_URL` when that isn't set; Home's own address comes from `REMOTE_HOME_URL`. A Vault you're signed in to
+  is never moved silently, because that ends its session. Scan the code again to switch.
+- You can still type an address on the sign-in screen.
 
 ## Face ID passkeys
 
@@ -51,14 +56,14 @@ with the server's host name, so a signature can't be replayed or used against an
 - The app does **not** contain or ask for any Tailscale key. It rides on the Tailscale app's VPN and only checks
   that the iPhone has a `100.64.0.0/10` tailnet address, so the LCD can say "TAILNET OFF" instead of a vague error.
 - It talks to the existing JWT API: `/api/v1/auth/*`, `/api/v1/smarthome/*`, `/api/v1/dashboard/overview`,
-  `/api/v1/notifications`, `/api/v1/sync/*`. Every one of those routes already requires a login. The app
+  `/api/v1/notifications`, `/api/v1/sync/*`, `/api/v1/remote/config`. Every one of those routes already requires a login. The app
   doesn't use the TV launcher's shared `X-TV-Key` routes.
 - Plain `http` is accepted only for `*.ts.net` names and `100.64.0.0/10` addresses (WireGuard already encrypts
   that traffic). Anything else must be `https`; the app refuses to send a password over plain http to the internet.
 
 ## Security and privacy
 
-- **No secrets in the repo.** Server addresses come from repository variables at build time, not git. CI runs gitleaks over the full git
+- **No secrets in the repo.** Server addresses come from $ØMB Home at runtime, not from git or the build. CI runs gitleaks over the full git
   history before every build, and `.gitignore` blocks env files, keys and local xcconfigs.
 - **Tokens:** the refresh token sits in the Keychain (`AfterFirstUnlockThisDeviceOnly`, not synced, not in
   backups). The access token is memory-only. Passwords are never stored; with Face ID passkeys set up you don't type one at all.

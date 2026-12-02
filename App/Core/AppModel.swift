@@ -70,6 +70,9 @@ final class AppModel: ObservableObject {
     /// Asks once per launch to switch a signed-in server to Face ID passkey sign-in.
     @Published var showPasskeySetup = false
     private var passkeyPromptedThisLaunch = false
+    /// A pairing link waiting for you to confirm it (see PairRequest).
+    @Published var pendingPair: PairRequest?
+    private var syncedFromHomeThisLaunch = false
 
     private var poller: Task<Void, Never>?
     private var powerObserver: NSObjectProtocol?
@@ -116,6 +119,7 @@ final class AppModel: ObservableObject {
         lock.willBecomeActive()
         restartPolling()
         maybePromptPasskey()
+        if !syncedFromHomeThisLaunch { Task { await syncFromHome() } }
     }
 
     func pause() {
@@ -156,6 +160,7 @@ final class AppModel: ObservableObject {
                 }
             }
         }
+        await syncFromHome()
         await refreshActive()
         passkeyPromptedThisLaunch = false
         maybePromptPasskey()
@@ -221,6 +226,7 @@ final class AppModel: ObservableObject {
                 if target == t { throw error }
             }
         }
+        await syncFromHome()
         await refreshActive()
     }
 
@@ -250,9 +256,44 @@ final class AppModel: ObservableObject {
     func setAddress(_ t: Target, _ value: String) async {
         let l = link(t)
         guard value != l.address else { return }
+        if let a = try? APIClient.normalize(value), a == (try? APIClient.normalize(l.address)) {
+            l.address = value; return             // same server, just written differently
+        }
         if l.signedIn { await signOut(t) }        // a session is tied to one server
         Passkey.remove(t)                         // and so is its passkey
         l.address = value
         await l.applyAddress()
+    }
+
+    // MARK: addresses from $ØMB Home
+
+    /// Called for ombremote:// links. Nothing changes until you confirm (RootView shows the dialog).
+    func open(_ url: URL) {
+        guard let req = PairRequest(url: url) else { return }
+        pendingPair = req
+    }
+
+    func confirmPair() async {
+        guard let req = pendingPair else { return }
+        pendingPair = nil
+        if let u = req.user { UserDefaults.standard.set(u, forKey: "pair.username") }
+        if let h = req.home { await setAddress(.home, h) }
+        if let v = req.vault { await setAddress(.vault, v) }
+        target = .home
+        Haptics.success()
+    }
+
+    /// Home is the source of truth for where Vault lives. Asks the hub once per launch (and after
+    /// each Home sign-in) and fills in the Vault address. A signed-in Vault is never moved silently:
+    /// changing it ends that session, so that only happens through a pairing link you confirm.
+    func syncFromHome() async {
+        guard homeLink.isConfigured, homeLink.signedIn else { return }
+        guard let cfg: RemoteConfig = try? await homeLink.client.get("remote/config") else { return }
+        syncedFromHomeThisLaunch = true
+        if let u = cfg.username, !u.isEmpty { UserDefaults.standard.set(u, forKey: "pair.username") }
+        guard let raw = cfg.vaultUrl, let v = PairRequest.tailnetURL(raw) else { return }
+        let current = try? APIClient.normalize(vaultLink.address)
+        if current == (try? APIClient.normalize(v)) { return }
+        if !vaultLink.signedIn { await setAddress(.vault, v) }
     }
 }

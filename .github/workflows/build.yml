@@ -35,18 +35,8 @@ jobs:
         run: xcodegen generate
 
       - name: Build (unsigned)
-        env:
-          # Optional overrides for the defaults in project.yml
-          # (Settings > Secrets and variables > Actions > Variables).
-          OMB_HOME_URL: ${{ vars.OMB_HOME_URL }}
-          OMB_VAULT_URL: ${{ vars.OMB_VAULT_URL }}
-          OMB_USERNAME: ${{ vars.OMB_USERNAME }}
         run: |
           set -o pipefail
-          overrides=()
-          for k in OMB_HOME_URL OMB_VAULT_URL OMB_USERNAME; do
-            [ -n "${!k}" ] && overrides+=("$k=${!k}")
-          done
           xcodebuild \
             -project OMBRemote.xcodeproj \
             -scheme OMBRemote \
@@ -55,7 +45,6 @@ jobs:
             -destination 'generic/platform=iOS' \
             -derivedDataPath build \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
-            "${overrides[@]}" \
             build | grep -E "error:|warning:|BUILD" | tail -n 200
 
       - name: Package .ipa
