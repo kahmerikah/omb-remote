@@ -32,6 +32,28 @@ struct RootView: View {
         .animation(.easeOut(duration: 0.2), value: lock.locked)
         .onAppear { model.resume() }     // scenePhase doesn't report the first .active on cold launch
         .sheet(isPresented: $showSettings) { SettingsView() }
+        .confirmationDialog("Use these $ØMB servers?", isPresented: pairShown, titleVisibility: .visible) {
+            Button("Use these servers") { Task { await model.confirmPair() } }
+            Button("Cancel", role: .cancel) { model.pendingPair = nil }
+        } message: { Text(pairMessage) }
+    }
+
+    /// Waits for the lock screen so a pairing link can't be accepted on a locked phone.
+    private var pairShown: Binding<Bool> {
+        Binding(get: { model.pendingPair != nil && !lock.locked },
+                set: { if !$0 { model.pendingPair = nil } })
+    }
+
+    private var pairMessage: String {
+        guard let p = model.pendingPair else { return "" }
+        var lines: [String] = []
+        for (t, v) in [(Target.home, p.home), (Target.vault, p.vault)] {
+            guard let v, let host = URL(string: v)?.host else { continue }
+            let l = model.link(t)
+            let same = (try? APIClient.normalize(l.address)) == (try? APIClient.normalize(v))
+            lines.append("\(t.title): \(host)" + (!same && l.signedIn ? " (signs you out of the current one)" : ""))
+        }
+        return lines.joined(separator: "\n")
     }
 
     @ViewBuilder private var screen: some View {

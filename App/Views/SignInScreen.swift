@@ -38,6 +38,13 @@ struct SignInScreen: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
 
+                if !link.isConfigured {
+                    Label("On your PC, open $ØMB Home and choose Pair $ØMB Remote. Scan the code with the iPhone camera to fill in both servers.",
+                          systemImage: Icon.pair)
+                        .font(TypeScale.body).foregroundColor(Palette.textDim)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
                 if showPasswordForm {
                 VStack(spacing: Space.s) {
                     field("Server address", text: $address, field: .address) {
@@ -108,6 +115,11 @@ struct SignInScreen: View {
             } else if scenePhase == .active {
                 autoFaceID()
             }
+        }
+        .onChange(of: link.address) { new in
+            // Filled in by a pairing link or by Home while this screen is up.
+            address = new
+            if username.isEmpty { username = Target.defaultUsername }
         }
         .onChange(of: scenePhase) { phase in if phase == .active && !showPasswordForm { autoFaceID() } }
     }

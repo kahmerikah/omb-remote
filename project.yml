@@ -12,10 +12,6 @@ settings:
     CODE_SIGNING_REQUIRED: "NO"
     CODE_SIGN_IDENTITY: ""
     DEVELOPMENT_TEAM: ""
-    # Your servers: set by the build from GitHub repository variables (see README), never committed.
-    OMB_HOME_URL: ""
-    OMB_VAULT_URL: ""
-    OMB_USERNAME: ""
 targets:
   OMBRemote:
     type: application
@@ -43,10 +39,10 @@ targets:
               NSIncludesSubdomains: true
               NSExceptionAllowsInsecureHTTPLoads: true
         ITSAppUsesNonExemptEncryption: false
-        # From the OMB_* build settings above.
-        OMBDefaultHomeURL: "$(OMB_HOME_URL)"
-        OMBDefaultVaultURL: "$(OMB_VAULT_URL)"
-        OMBDefaultUsername: "$(OMB_USERNAME)"
+        # ombremote://pair?… links from the "Pair $ØMB Remote" QR code on $ØMB Home.
+        CFBundleURLTypes:
+          - CFBundleURLName: com.kyle.ombremote.pair
+            CFBundleURLSchemes: [ombremote]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.kyle.ombremote

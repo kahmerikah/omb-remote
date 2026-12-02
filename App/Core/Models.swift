@@ -5,17 +5,8 @@ enum Target: String, CaseIterable, Codable, Identifiable {
     var id: String { rawValue }
     var title: String { self == .home ? "Home" : "Vault" }
     var icon: String { self == .home ? Icon.home : Icon.vault }
-    /// Address baked in at build time (see README); empty when the build had none.
-    var defaultAddress: String {
-        let key = self == .home ? "OMBDefaultHomeURL" : "OMBDefaultVaultURL"
-        let v = (Bundle.main.object(forInfoDictionaryKey: key) as? String ?? "").trimmingCharacters(in: .whitespaces)
-        return v.hasPrefix("$(") ? "" : v
-    }
-
-    static var defaultUsername: String {
-        let v = Bundle.main.object(forInfoDictionaryKey: "OMBDefaultUsername") as? String ?? ""
-        return v.hasPrefix("$(") ? "" : v
-    }
+    /// Username from the last $ØMB Home pairing link, used to prefill sign-in.
+    static var defaultUsername: String { UserDefaults.standard.string(forKey: "pair.username") ?? "" }
 
     var placeholder: String {
         self == .home ? "http://your-pc.your-tailnet.ts.net:5000" : "https://your-vault.your-tailnet.ts.net"
@@ -48,6 +39,41 @@ enum VaultMode: String, CaseIterable, Identifiable {
 
 struct Envelope<T: Decodable>: Decodable { let data: T }
 struct Empty: Codable {}
+
+/// GET /api/v1/remote/config on the Home hub: where the remote should find each server.
+struct RemoteConfig: Decodable {
+    let homeUrl: String?
+    let vaultUrl: String?
+    let username: String?
+}
+
+/// Addresses from an `ombremote://pair?home=…&vault=…&user=…` link (the QR code on $ØMB Home).
+struct PairRequest: Equatable {
+    var home: String?
+    var vault: String?
+    var user: String?
+
+    /// Only tailnet addresses are accepted, so a stray QR code can't point the remote at someone else's server.
+    init?(url: URL) {
+        guard url.scheme?.lowercased() == "ombremote", url.host?.lowercased() == "pair",
+              let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems else { return nil }
+        func value(_ k: String) -> String? {
+            let v = items.first(where: { $0.name == k })?.value?.trimmingCharacters(in: .whitespacesAndNewlines)
+            return (v?.isEmpty ?? true) ? nil : v
+        }
+        home = value("home").flatMap(PairRequest.tailnetURL)
+        vault = value("vault").flatMap(PairRequest.tailnetURL)
+        user = value("user").map { String($0.prefix(64)) }
+        if home == nil && vault == nil { return nil }
+    }
+
+    static func tailnetURL(_ raw: String) -> String? {
+        guard let url = try? APIClient.normalize(raw), let host = url.host, Tailnet.isTailnetHost(host) else { return nil }
+        var c = URLComponents()
+        c.scheme = url.scheme; c.host = host; c.port = url.port
+        return c.string
+    }
+}
 
 struct TokenPair: Decodable {
     let accessToken: String
