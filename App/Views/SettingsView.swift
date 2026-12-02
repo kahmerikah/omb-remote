@@ -8,6 +8,8 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
+                TailnetSection()
+
                 ForEach(Target.allCases) { t in
                     ServerSection(link: model.link(t))
                 }
@@ -32,7 +34,7 @@ struct SettingsView: View {
                         model.home.clear(); model.vault.clear(); Haptics.success()
                     }
                 } footer: {
-                    Text("The last Home and Vault data is kept on this iPhone, encrypted while it's locked and left out of iCloud backups, so the remote opens instantly. Passwords are never saved by $ØMB. Tailscale keys stay in the Tailscale app.")
+                    Text("The last Home and Vault data is kept on this iPhone, encrypted while it's locked and left out of iCloud backups, so the remote opens instantly. Passwords are never saved by $ØMB.")
                 }
             }
             .scrollContentBackground(.hidden)
@@ -44,6 +46,48 @@ struct SettingsView: View {
             }
         }
         .tint(Palette.accent)
+    }
+}
+
+private struct TailnetSection: View {
+    @EnvironmentObject private var tailnet: Tailnet
+    @State private var confirmForget = false
+    @State private var loginURL: URL?
+
+    var body: some View {
+        Section {
+            LabeledContent("Status", value: status)
+            if case .needsLogin(let url?) = tailnet.state {
+                Button("Sign in to Tailscale") { loginURL = url }
+            }
+            if let a = tailnet.address, tailnet.connected { LabeledContent("This iPhone", value: a).monospacedDigit() }
+            if tailnet.enabled {
+                Button("Disconnect this iPhone", role: .destructive) { confirmForget = true }
+                    .confirmationDialog("Disconnect from your tailnet?", isPresented: $confirmForget, titleVisibility: .visible) {
+                        Button("Disconnect", role: .destructive) { Task { await tailnet.forget() } }
+                    } message: {
+                        Text("$ØMB deletes its Tailscale sign-in from this iPhone. Remove \"\(TailnetNode.hostName)\" in the Tailscale admin console too.")
+                    }
+            } else {
+                Button("Connect to Tailscale") { tailnet.connect() }
+            }
+        } header: {
+            Label("Tailscale", systemImage: Icon.tailnet)
+        } footer: {
+            Text("Tailscale is built into $ØMB for its own traffic only. It isn't a VPN, and you don't need the Tailscale app. The sign-in stays on this iPhone, out of iCloud and backups.")
+        }
+        .sheet(item: $loginURL) { SafariView(url: $0).ignoresSafeArea() }
+    }
+
+    private var status: String {
+        switch tailnet.state {
+        case .running: return "Connected"
+        case .starting: return "Connecting"
+        case .needsLogin: return "Needs sign-in"
+        case .needsApproval: return "Waiting for approval"
+        case .failed: return "Couldn't start"
+        case .off: return "Off"
+        }
     }
 }
 

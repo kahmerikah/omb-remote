@@ -31,12 +31,7 @@ struct SignInScreen: View {
                 ScreenHeadline(text: "Sign in to \(link.target.title)",
                                detail: link.target == .home ? "Your PC's $ØMB Home hub" : "Your cloud $ØMB Vault")
 
-                if !tailnet.connected {
-                    Label("Tailscale is off on this iPhone. Turn it on in the Tailscale app to reach \(link.target.title).",
-                          systemImage: "exclamationmark.triangle")
-                        .font(TypeScale.body).foregroundColor(Palette.gold)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+                if !tailnet.connected { TailnetCard() }
 
                 if !link.isConfigured {
                     Label("On your PC, open $ØMB Home and choose Pair $ØMB Remote. Scan the code with the iPhone camera to fill in both servers.",

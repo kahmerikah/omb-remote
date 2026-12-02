@@ -89,6 +89,15 @@ final class AppModel: ObservableObject {
                 Task { @MainActor in self?.objectWillChange.send() }
             }.store(in: &forwards)
         }
+        // Refresh as soon as the built-in Tailscale connection comes up.
+        tailnet.$state.removeDuplicates().dropFirst().sink { [weak self] st in
+            guard st == .running else { return }
+            Task { @MainActor in
+                guard let self else { return }
+                await self.syncFromHome()
+                await self.refreshActive()
+            }
+        }.store(in: &forwards)
         powerObserver = NotificationCenter.default.addObserver(
             forName: .NSProcessInfoPowerStateDidChange, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in
@@ -116,6 +125,7 @@ final class AppModel: ObservableObject {
     private func kick() { Task { await refreshActive() } }
 
     func resume() {
+        tailnet.resume()
         lock.willBecomeActive()
         restartPolling()
         maybePromptPasskey()
@@ -123,6 +133,7 @@ final class AppModel: ObservableObject {
     }
 
     func pause() {
+        tailnet.pause()
         lock.didEnterBackground()
         poller?.cancel()
         poller = nil

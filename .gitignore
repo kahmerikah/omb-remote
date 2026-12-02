@@ -13,3 +13,5 @@ xcuserdata/
 *.p12
 *.mobileprovision
 *.key
+# Built by CI from tailscale/libtailscale
+Vendor/

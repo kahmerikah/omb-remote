@@ -70,6 +70,7 @@ enum Icon {
     static let activity = "waveform.path.ecg"
     static let settings = "gearshape"
     static let pair = "qrcode.viewfinder"
+    static let tailnet = "network"
     static let power = "power"
     static let up = "chevron.up"
     static let down = "chevron.down"

@@ -137,10 +137,19 @@ struct LCDStrip: View {
         HStack(spacing: 4) {
             Image(systemName: tailnet.connected ? "lock.fill" : "lock.open")
                 .font(.system(size: 10, weight: .semibold))
-            Text(tailnet.connected ? (tailnet.address ?? "") : "TAILNET OFF")
+            Text(tailnetText)
                 .font(TypeScale.lcd(11, .semibold)).monospacedDigit()
         }
         .foregroundColor(tailnet.connected ? Palette.ok : Palette.gold)
+    }
+
+    private var tailnetText: String {
+        switch tailnet.state {
+        case .running: return tailnet.address ?? "TAILNET"
+        case .starting: return "CONNECTING"
+        case .needsLogin, .needsApproval: return "TAILNET SIGN-IN"
+        case .off, .failed: return "TAILNET OFF"
+        }
     }
 
     private var dotColor: Color {
