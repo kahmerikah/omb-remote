@@ -28,6 +28,46 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # Tailscale built into the app: TailscaleKit from tailscale/libtailscale, pinned to one commit.
+      - name: Check out libtailscale
+        uses: actions/checkout@v4
+        with:
+          repository: tailscale/libtailscale
+          ref: 0f16785d72f382a7cc645cd4b79632bd95e6839c
+          path: libtailscale
+
+      - name: Xcode version (cache key)
+        id: xcode
+        run: echo "v=$(xcodebuild -version | tr '\n' ' ' | tr -cd '[:alnum:].')" >> "$GITHUB_OUTPUT"
+
+      - name: Cache TailscaleKit
+        id: tskit
+        uses: actions/cache@v4
+        with:
+          path: Vendor/TailscaleKit.framework
+          key: tailscalekit-0f16785-ios17-${{ steps.xcode.outputs.v }}
+
+      - uses: actions/setup-go@v5
+        if: steps.tskit.outputs.cache-hit != 'true'
+        with:
+          go-version-file: libtailscale/go.mod
+          cache-dependency-path: libtailscale/go.sum
+
+      - name: Build TailscaleKit.framework
+        if: steps.tskit.outputs.cache-hit != 'true'
+        run: |
+          set -o pipefail
+          cd libtailscale
+          make c-archive-ios
+          cd swift
+          xcodebuild build -scheme "TailscaleKit (iOS)" \
+            -derivedDataPath build -configuration Release \
+            -destination 'generic/platform=iOS' \
+            IPHONEOS_DEPLOYMENT_TARGET=17.0 CODE_SIGNING_ALLOWED=NO \
+            | grep -E "error:|BUILD" | tail -n 100
+          mkdir -p ../../Vendor
+          cp -R build/Build/Products/Release-iphoneos/TailscaleKit.framework ../../Vendor/
+
       - name: Install XcodeGen
         run: brew install xcodegen
 

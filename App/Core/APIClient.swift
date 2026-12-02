@@ -23,7 +23,7 @@ enum APIError: Error, Equatable {
         switch self {
         case .notConfigured: return "Add the server address in Settings."
         case .insecureURL: return "Plain http is only allowed for tailnet addresses. Use https or a .ts.net name."
-        case .offTailnet: return "Tailscale is off. Turn it on in the Tailscale app, then try again."
+        case .offTailnet: return "$ØMB isn't connected to your tailnet yet. Connect to Tailscale, then try again."
         case .unreachable: return "Can't reach the server. Check that it's running and on your tailnet."
         case .timedOut: return "The server took too long to answer."
         case .badCredentials: return "That username or password didn't work."
@@ -227,7 +227,10 @@ actor APIClient {
     private func send<T: Decodable>(_ path: String, method: String, body: [String: Any]?,
                                     bearer: String?, isLogin: Bool = false) async throws -> T {
         guard let base else { throw APIError.notConfigured }
-        if Tailnet.isTailnetHost(base.host ?? ""), Tailnet.currentAddress() == nil { throw APIError.offTailnet }
+        // Tailnet servers go through the built-in Tailscale node; anything else is plain https.
+        let viaTailnet = Tailnet.isTailnetHost(base.host ?? "")
+        let session: URLSession
+        if viaTailnet { session = try await TailnetNode.shared.readySession() } else { session = self.session }
         var req = URLRequest(url: base.appendingPathComponent("api/v1/" + path))
         req.httpMethod = method
         if let bearer { req.setValue("Bearer \(bearer)", forHTTPHeaderField: "Authorization") }
@@ -244,8 +247,9 @@ actor APIClient {
             switch err.code {
             case .timedOut: throw APIError.timedOut
             case .cancelled: throw APIError.cancelled
-            default: throw Tailnet.currentAddress() == nil && Tailnet.isTailnetHost(base.host ?? "")
-                ? APIError.offTailnet : APIError.unreachable
+            default:
+                if viaTailnet { await TailnetNode.shared.reviveIfNeeded() }
+                throw APIError.unreachable
             }
         } catch is CancellationError {
             throw APIError.cancelled

@@ -19,7 +19,8 @@ the middle, and hardware-style keys under your thumb.
 1. Push to `main`. GitHub Actions scans for secrets, builds an unsigned `OMBRemote.ipa`, and attaches it to the
    **latest** release.
 2. Install it with Sling, the same way as PhotoSift.
-3. Turn on Tailscale on the iPhone. On your PC, open $ØMB Home and choose **Pair $ØMB Remote**, then scan the QR
+3. Open $ØMB and tap **Connect to Tailscale**. Sign in with the account your servers use; the iPhone joins your
+   tailnet as `omb-remote`. You don't need the Tailscale app. On your PC, open $ØMB Home and choose **Pair $ØMB Remote**, then scan the QR
    code with the iPhone camera. $ØMB opens, shows both servers, and fills them in when you tap "Use these servers".
 4. Sign in to Home. "Also sign in to Vault" reuses the same login for Vault.
 
@@ -53,8 +54,16 @@ with the server's host name, so a signature can't be replayed or used against an
 
 ## How it connects
 
-- The app does **not** contain or ask for any Tailscale key. It rides on the Tailscale app's VPN and only checks
-  that the iPhone has a `100.64.0.0/10` tailnet address, so the LCD can say "TAILNET OFF" instead of a vague error.
+- **Tailscale is built in.** The app embeds [TailscaleKit](https://github.com/tailscale/libtailscale) (Tailscale's
+  userspace library, BSD-3-Clause), built from source by CI at a pinned commit. Only $ØMB's own requests to
+  `*.ts.net` and `100.64.0.0/10` addresses go through it. It isn't a VPN, needs no paid Apple account, and doesn't
+  touch the rest of the iPhone. If you also run the Tailscale app, that's fine; $ØMB still uses its own connection.
+- **No Tailscale key in the app.** You sign in once in an in-app browser on Tailscale's own page. The node's
+  identity is kept in Application Support, out of iCloud and backups, readable only after the first unlock. Log
+  upload to Tailscale is turned off. Settings → Tailscale → "Disconnect this iPhone" deletes it; remove
+  `omb-remote` in the Tailscale admin console too.
+- If iOS reclaims the node's local proxy while the app is suspended, the app notices on return and restarts the
+  node from its saved identity, with no new sign-in.
 - It talks to the existing JWT API: `/api/v1/auth/*`, `/api/v1/smarthome/*`, `/api/v1/dashboard/overview`,
   `/api/v1/notifications`, `/api/v1/sync/*`, `/api/v1/remote/config`. Every one of those routes already requires a login. The app
   doesn't use the TV launcher's shared `X-TV-Key` routes.
@@ -86,7 +95,7 @@ with the server's host name, so a signature can't be replayed or used against an
 | Back 3 days later | Last data shows instantly with its age in the LCD; tokens refresh quietly; if the session expired you land on sign-in with your username kept. |
 | Face ID fails | Falls back to the passcode; the lock screen says what happened and offers another try. |
 | Low Power Mode | Polling drops from every 15 s to every 60 s; the LCD shows LOW POWER. |
-| Network flips (Wi-Fi ⇄ cellular, Tailscale off) | Detected live; the LCD and the key LEDs show it. |
+| Network flips (Wi-Fi ⇄ cellular) | The built-in Tailscale node reconnects; the LCD shows CONNECTING, then the tailnet address. |
 | A retried power command | Power is always sent as explicit on/off, never toggle, so a retry can't flip it back. |
 
 ## Design system

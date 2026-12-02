@@ -2,7 +2,7 @@ name: OMBRemote
 options:
   bundleIdPrefix: com.kyle
   deploymentTarget:
-    iOS: "16.0"
+    iOS: "17.0"
 settings:
   base:
     SWIFT_VERSION: "5.0"
@@ -18,6 +18,11 @@ targets:
     platform: iOS
     sources:
       - App
+    dependencies:
+      # Tailscale's embeddable library, built from source by CI (see .github/workflows/build.yml).
+      - framework: Vendor/TailscaleKit.framework
+        embed: true
+        codeSign: false
     info:
       path: App/Info.plist
       properties:
