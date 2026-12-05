@@ -110,6 +110,12 @@ final class AppModel: ObservableObject {
             await self.deletePasskey(t)
             return .init(ok: true)
         }
+        // A background refresh pulls new data so the next digest is current.
+        Notifier.shared.backgroundWork = { [weak self] in
+            guard let self else { return }
+            await self.home.refresh()
+            await self.vault.refresh()
+        }
         // ActionCenter changes (new proposals, the undo toast) redraw the app.
         actions.objectWillChange.sink { [weak self] _ in
             Task { @MainActor in self?.objectWillChange.send() }
@@ -146,9 +152,16 @@ final class AppModel: ObservableObject {
         restartPolling()
         maybePromptPasskey()
         if !syncedFromHomeThisLaunch { Task { await syncFromHome() } }
+        let n = Notifier.shared
+        n.checkFocusExpiry()
+        Task {
+            if homeLink.signedIn || vaultLink.signedIn { await n.requestAuthorization() } else { await n.refreshAuthorization() }
+            await n.rescheduleDigests()
+        }
     }
 
     func pause() {
+        Notifier.shared.scheduleBackgroundRefresh()
         tailnet.pause()
         SensitiveGate.shared.lockAll()
         lock.didEnterBackground()

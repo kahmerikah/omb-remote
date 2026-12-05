@@ -126,8 +126,11 @@ final class HomeStore: ObservableObject {
             events = ev.events
             await link.succeed()
             persist()
+            Notifier.shared.record("home.refresh", "Home hub", staleAfter: 6 * 3600, ok: true)
         } catch {
             link.fail(error)
+            Notifier.shared.record("home.refresh", "Home hub", staleAfter: 6 * 3600, ok: false,
+                                   note: (error as? APIError)?.message)
         }
     }
 
@@ -329,13 +332,35 @@ final class VaultStore: ObservableObject {
             notices = notes.items
             unread = notes.unreadCount
             await link.succeed()
+            Notifier.shared.record("vault.refresh", "Vault", staleAfter: 6 * 3600, ok: true)
+            await announce(notes.items)
         } catch {
             link.fail(error)
+            Notifier.shared.record("vault.refresh", "Vault", staleAfter: 6 * 3600, ok: false,
+                                   note: (error as? APIError)?.message)
         }
         if homeLink.signedIn {
             sync = try? await homeLink.client.get("sync/status") as SyncStatus
+            if let sync, sync.configured, sync.enabled {
+                // The hub syncs every few minutes; a day without a successful run is worth a line in the wrap-up.
+                let last = Fmt.date(sync.last?.at)
+                let fresh = last.map { Date().timeIntervalSince($0) < 86_400 } ?? false
+                Notifier.shared.record("sync", "Home ⇄ Vault sync", staleAfter: 86_400, ok: fresh,
+                                       note: fresh ? nil : "No successful sync in the last day")
+            }
         }
         persist()
+    }
+
+    /// New unread Vault notifications go to the next digest (never interrupting).
+    /// Their text is from the server: shown as information, never acted on.
+    private func announce(_ items: [VaultNotice]) async {
+        let n = Notifier.shared
+        guard n.isPrimed else { n.prime(items.map { "vault.\($0.id)" }); return }
+        for notice in items where !notice.isRead {
+            await n.post(NotifyItem(id: "vault.\(notice.id)", title: notice.title, body: notice.body ?? "Vault",
+                                    urgency: .normal, context: .personal, category: "vault"))
+        }
     }
 
     func runSync() async -> Bool {

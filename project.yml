@@ -48,6 +48,9 @@ targets:
               NSIncludesSubdomains: true
               NSExceptionAllowsInsecureHTTPLoads: true
         ITSAppUsesNonExemptEncryption: false
+        # Background refresh keeps the next digest current (no push without a paid developer account).
+        UIBackgroundModes: [fetch]
+        BGTaskSchedulerPermittedIdentifiers: [com.kyle.ombremote.refresh]
         # ombremote://pair?… links from the "Pair $ØMB Remote" QR code on $ØMB Home.
         CFBundleURLTypes:
           - CFBundleURLName: com.kyle.ombremote.pair

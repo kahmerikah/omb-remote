@@ -20,6 +20,9 @@ struct SettingsView: View {
                     NavigationLink { ActionModesView(actions: model.actions) } label: {
                         Label("Action modes", systemImage: Icon.approve)
                     }
+                    NavigationLink { NotificationSettingsView() } label: {
+                        Label("Notifications & focus", systemImage: Icon.bell)
+                    }
                 } header: { Text("Assistant") } footer: {
                     Text("Everything $ØMB does or proposes is logged here, with why and what it used. Sending, paying, cancelling and deleting always ask you first.")
                 }
