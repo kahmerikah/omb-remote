@@ -55,6 +55,11 @@ final class AppLock: ObservableObject {
     }
 }
 
+struct FreshStartNote: Equatable {
+    let parked: Int
+    let occasion: String?
+}
+
 @MainActor
 final class AppModel: ObservableObject {
     let homeLink = Link(target: .home)
@@ -64,7 +69,15 @@ final class AppModel: ObservableObject {
     let tailnet = Tailnet()
     let lock = AppLock()
     let actions = ActionCenter()
+    let captures = CaptureStore()
+    let calendar = CalendarReader()
     private(set) var auditSync: AuditSync!
+    /// Set when you come back after a few days away: how many overdue items were parked.
+    @Published var freshStart: FreshStartNote?
+    /// The quick-capture sheet (the + key, the widget and ombremote://capture open it).
+    @Published var showCapture = false
+    /// A tab a link or Siri asked for; RootView switches to it.
+    @Published var requestedTab: AppTab?
 
     @Published var target: Target {
         didSet { UserDefaults.standard.set(target.rawValue, forKey: "ui.target"); kick() }
@@ -86,7 +99,8 @@ final class AppModel: ObservableObject {
         vault = VaultStore(link: vaultLink, homeLink: homeLink, actions: actions)
         target = Target(rawValue: UserDefaults.standard.string(forKey: "ui.target") ?? "") ?? .home
         // Re-render the device frame when either connection changes (sign-in, address, status).
-        let sources: [ObservableObjectPublisher] = [homeLink.objectWillChange, vaultLink.objectWillChange, vault.objectWillChange]
+        let sources: [ObservableObjectPublisher] = [homeLink.objectWillChange, vaultLink.objectWillChange, vault.objectWillChange,
+                                                    captures.objectWillChange, calendar.objectWillChange]
         for l in sources {
             l.sink { [weak self] _ in
                 Task { @MainActor in self?.objectWillChange.send() }
@@ -118,6 +132,11 @@ final class AppModel: ObservableObject {
             await self.vault.refresh()
         }
         auditSync = AuditSync(actions: actions, link: homeLink)
+        // The 7:00 notification carries the brief, built from what's on the phone when it's scheduled.
+        Notifier.shared.briefLines = { [weak self] day in
+            guard let self else { return [] }
+            return Brief.build(model: self, calendar: self.calendar, captures: self.captures, now: day).notificationLines
+        }
         // ActionCenter changes (new proposals, the undo toast) redraw the app and queue a log backup.
         actions.objectWillChange.sink { [weak self] _ in
             Task { @MainActor in
@@ -157,12 +176,30 @@ final class AppModel: ObservableObject {
         restartPolling()
         maybePromptPasskey()
         if !syncedFromHomeThisLaunch { Task { await syncFromHome() } }
+        calendar.reload()
+        checkFreshStart()
         let n = Notifier.shared
         n.checkFocusExpiry()
         Task {
             if homeLink.signedIn || vaultLink.signedIn { await n.requestAuthorization() } else { await n.refreshAuthorization() }
             await n.rescheduleDigests()
             await auditSync.run()
+        }
+    }
+
+    /// Fresh-start mode: after 3+ days away, park what went overdue so Today shows only today.
+    /// Parked items wait in the weekly review; nothing is deleted.
+    private func checkFreshStart(now: Date = Date()) {
+        let before = captures.touch(now)
+        let key = CaptureStore.key(now)
+        if FreshStart.isReturning(lastActive: before, now: now), captures.freshStartShownFor != key {
+            let (items, n) = FreshStart.park(captures.items, now: now)
+            if n > 0 { captures.replaceAll(items) }
+            captures.freshStartShownFor = key
+            freshStart = FreshStartNote(parked: n, occasion: FreshStart.occasion(now))
+        } else if freshStart == nil, captures.freshStartShownFor != key, let o = FreshStart.occasion(now) {
+            captures.freshStartShownFor = key
+            freshStart = FreshStartNote(parked: 0, occasion: o)
         }
     }
 
@@ -327,6 +364,8 @@ final class AppModel: ObservableObject {
 
     /// Called for ombremote:// links. Nothing changes until you confirm (RootView shows the dialog).
     func open(_ url: URL) {
+        if url.host == "capture" { showCapture = true; return }
+        if url.host == "today" { requestedTab = .today; return }
         guard let req = PairRequest(url: url) else { return }
         pendingPair = req
     }

@@ -34,12 +34,20 @@ struct RootView: View {
             if scenePhase != .active && !lock.locked { PrivacyCover() }
         }
         .animation(.easeOut(duration: 0.2), value: lock.locked)
-        .onAppear { model.resume() }     // scenePhase doesn't report the first .active on cold launch
+        .onAppear { model.resume() }
+        .onChange(of: model.requestedTab) { t in
+            if let t { tabRaw = t.rawValue; model.requestedTab = nil }
+        }     // scenePhase doesn't report the first .active on cold launch
         .sheet(isPresented: $showSettings) { SettingsView() }
+        .sheet(isPresented: captureShown) { QuickCaptureSheet(store: model.captures) }
         .confirmationDialog("Use these $ØMB servers?", isPresented: pairShown, titleVisibility: .visible) {
             Button("Use these servers") { Task { await model.confirmPair() } }
             Button("Cancel", role: .cancel) { model.pendingPair = nil }
         } message: { Text(pairMessage) }
+    }
+
+    private var captureShown: Binding<Bool> {
+        Binding(get: { model.showCapture && !lock.locked }, set: { model.showCapture = $0 })
     }
 
     /// Waits for the lock screen so a pairing link can't be accepted on a locked phone.
@@ -63,7 +71,7 @@ struct RootView: View {
     @ViewBuilder private var screen: some View {
         let link = model.activeLink
         if AppTab(rawValue: tabRaw) == .today {
-            TodayScreen(actions: model.actions)
+            TodayScreen(actions: model.actions, captures: model.captures, calendar: model.calendar)
         } else if !link.isConfigured || !link.signedIn {
             SignInScreen(link: link)
         } else {
