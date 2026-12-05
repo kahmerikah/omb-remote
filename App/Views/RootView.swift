@@ -1,4 +1,5 @@
 import SwiftUI
+import TrustKit
 
 /// The device: an LCD status strip, the screen, and a deck of hardware keys under your thumb.
 struct RootView: View {
@@ -8,6 +9,7 @@ struct RootView: View {
     @SceneStorage("ui.homeMode") private var homeMode = HomeMode.devices.rawValue
     @SceneStorage("ui.vaultMode") private var vaultMode = VaultMode.status.rawValue
     @SceneStorage("ui.remoteDevice") private var remoteDeviceID = ""
+    @SceneStorage("ui.tab") private var tabRaw = AppTab.today.rawValue
     @State private var showSettings = false
 
     var body: some View {
@@ -17,8 +19,10 @@ struct RootView: View {
                 LCDStrip(link: model.activeLink)
                     .sheet(isPresented: $model.showPasskeySetup) { PasskeySetupSheet() }
                 ScreenFrame { screen }
+                UndoToast(actions: model.actions)
                 KeyDeck(homeMode: modeBinding($homeMode, fallback: HomeMode.devices),
                         vaultMode: modeBinding($vaultMode, fallback: VaultMode.status),
+                        tab: modeBinding($tabRaw, fallback: AppTab.today),
                         showSettings: $showSettings)
             }
             .padding(.horizontal, Space.m)
@@ -58,7 +62,9 @@ struct RootView: View {
 
     @ViewBuilder private var screen: some View {
         let link = model.activeLink
-        if !link.isConfigured || !link.signedIn {
+        if AppTab(rawValue: tabRaw) == .today {
+            TodayScreen(actions: model.actions)
+        } else if !link.isConfigured || !link.signedIn {
             SignInScreen(link: link)
         } else {
             switch model.target {

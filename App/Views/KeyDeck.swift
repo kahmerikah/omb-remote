@@ -1,4 +1,5 @@
 import SwiftUI
+import TrustKit
 
 /// The hardware keys under the screen: soft keys for the current server's screens,
 /// then the server rocker (Home / Vault) and the settings key.
@@ -6,10 +7,12 @@ struct KeyDeck: View {
     @EnvironmentObject private var model: AppModel
     @Binding var homeMode: HomeMode
     @Binding var vaultMode: VaultMode
+    @Binding var tab: AppTab
     @Binding var showSettings: Bool
 
     var body: some View {
         VStack(spacing: Radius.deckPad) {
+            if tab == .life {
             HStack(spacing: Space.s) {
                 switch model.target {
                 case .home:
@@ -23,9 +26,13 @@ struct KeyDeck: View {
                     }
                 }
             }
+            }
             HStack(spacing: Space.s) {
+                TodayKey(selected: tab == .today, count: model.actions.proposals.filter { !$0.remindOnly }.count) { tab = .today }
                 ForEach(Target.allCases) { t in
-                    TargetKey(target: t, link: model.link(t), selected: model.target == t) { model.target = t }
+                    TargetKey(target: t, link: model.link(t), selected: tab == .life && model.target == t) {
+                        model.target = t; tab = .life
+                    }
                 }
                 HardKey(icon: Icon.settings, label: nil, lit: false, square: true) { showSettings = true }
                     .accessibilityLabel("Settings")
@@ -87,6 +94,38 @@ struct KeyPressStyle: ButtonStyle {
             .shadow(color: .black.opacity(down ? 0 : 0.45), radius: 0, x: 0, y: down ? 0 : 2)
             .offset(y: down ? 2 : 0)
             .animation(.easeOut(duration: 0.08), value: down)
+    }
+}
+
+/// The Today key: lit when selected, with a count of things waiting for your approval.
+struct TodayKey: View {
+    let selected: Bool
+    let count: Int
+    let action: () -> Void
+
+    var body: some View {
+        Button {
+            Haptics.tap()
+            action()
+        } label: {
+            Image(systemName: Icon.today).font(.system(size: 17, weight: .medium))
+                .foregroundColor(selected ? Palette.shell : Palette.text)
+                .frame(width: 56, height: 50)
+                .background(RoundedRectangle(cornerRadius: Radius.key, style: .continuous)
+                    .fill(selected ? Palette.accent : Color.clear))
+                .overlay(alignment: .topTrailing) {
+                    if count > 0 {
+                        Text("\(count)").font(.system(size: 10, weight: .bold)).monospacedDigit()
+                            .foregroundColor(Palette.shell)
+                            .padding(.horizontal, 5).padding(.vertical, 1)
+                            .background(Capsule().fill(selected ? Palette.text : Palette.gold))
+                            .padding(4)
+                    }
+                }
+        }
+        .buttonStyle(KeyPressStyle())
+        .accessibilityLabel(count > 0 ? "Today, \(count) waiting for approval" : "Today")
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
 
