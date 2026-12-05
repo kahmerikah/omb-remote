@@ -70,7 +70,7 @@ struct QuickCaptureSheet: View {
                     }
                 }
                 .labelStyle(.iconOnly)
-                .font(.system(size: 18))
+                .font(.system(.body))
 
                 Spacer()
                 Button(dump ? "Add \(CaptureParser.splitDump(dictation.text).count) items" : "Save", action: save)

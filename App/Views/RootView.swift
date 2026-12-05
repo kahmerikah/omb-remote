@@ -17,6 +17,7 @@ struct RootView: View {
             Palette.shell.ignoresSafeArea()
             VStack(spacing: Space.m) {
                 LCDStrip(link: model.activeLink)
+                    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                     .sheet(isPresented: $model.showPasskeySetup) { PasskeySetupSheet() }
                 ScreenFrame { screen }
                 UndoToast(actions: model.actions)
@@ -24,6 +25,7 @@ struct RootView: View {
                         vaultMode: modeBinding($vaultMode, fallback: VaultMode.status),
                         tab: modeBinding($tabRaw, fallback: AppTab.today),
                         showSettings: $showSettings)
+                    .dynamicTypeSize(...DynamicTypeSize.accessibility1)
             }
             .padding(.horizontal, Space.m)
             .padding(.top, Space.s)
@@ -150,7 +152,7 @@ struct LCDStrip: View {
     private var tailnetBadge: some View {
         HStack(spacing: 4) {
             Image(systemName: tailnet.connected ? "lock.fill" : "lock.open")
-                .font(.system(size: 10, weight: .semibold))
+                .font(.system(.caption2, weight: .semibold))
             Text(tailnetText)
                 .font(TypeScale.lcd(11, .semibold)).monospacedDigit()
         }
@@ -220,7 +222,7 @@ struct PrivacyCover: View {
     var body: some View {
         ZStack {
             Palette.shell.ignoresSafeArea()
-            Text("$ØMB").font(.system(size: 34, weight: .bold)).foregroundColor(Palette.accent)
+            Text("$ØMB").font(.system(.largeTitle, weight: .bold)).foregroundColor(Palette.accent)
         }
     }
 }
@@ -233,7 +235,7 @@ struct LockScreen: View {
             Palette.shell.ignoresSafeArea()
             VStack(spacing: Space.l) {
                 Spacer()
-                Text("$ØMB").font(.system(size: 40, weight: .bold)).foregroundColor(Palette.accent)
+                Text("$ØMB").font(.system(.largeTitle, weight: .bold)).foregroundColor(Palette.accent)
                 Text(lock.failed ? "Face ID didn't match. Try again or use your passcode." : "Locked")
                     .font(TypeScale.body).foregroundColor(Palette.textDim).multilineTextAlignment(.center)
                 Spacer()

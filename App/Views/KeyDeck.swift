@@ -61,7 +61,7 @@ struct HardKey: View {
             action()
         } label: {
             VStack(spacing: 3) {
-                Image(systemName: icon).font(.system(size: 17, weight: .medium))
+                Image(systemName: icon).font(.system(.body, weight: .medium))
                 if let label { Text(label).font(TypeScale.key) }
             }
             .foregroundColor(lit ? Palette.text : Palette.textDim)
@@ -69,7 +69,7 @@ struct HardKey: View {
             .overlay(alignment: .topTrailing) {
                 if count > 0 {
                     Text(count > 99 ? "99+" : "\(count)")
-                        .font(.system(size: 10, weight: .bold)).monospacedDigit()
+                        .font(.system(.caption2, weight: .bold)).monospacedDigit()
                         .foregroundColor(Palette.shell)
                         .padding(.horizontal, 5).padding(.vertical, 1)
                         .background(Capsule().fill(Palette.accent))
@@ -110,14 +110,14 @@ struct TodayKey: View {
             Haptics.tap()
             action()
         } label: {
-            Image(systemName: Icon.today).font(.system(size: 17, weight: .medium))
+            Image(systemName: Icon.today).font(.system(.body, weight: .medium))
                 .foregroundColor(selected ? Palette.shell : Palette.text)
                 .frame(width: 56, height: 50)
                 .background(RoundedRectangle(cornerRadius: Radius.key, style: .continuous)
                     .fill(selected ? Palette.accent : Color.clear))
                 .overlay(alignment: .topTrailing) {
                     if count > 0 {
-                        Text("\(count)").font(.system(size: 10, weight: .bold)).monospacedDigit()
+                        Text("\(count)").font(.system(.caption2, weight: .bold)).monospacedDigit()
                             .foregroundColor(Palette.shell)
                             .padding(.horizontal, 5).padding(.vertical, 1)
                             .background(Capsule().fill(selected ? Palette.text : Palette.gold))
@@ -145,7 +145,7 @@ struct TargetKey: View {
         } label: {
             HStack(spacing: Space.s) {
                 Circle().fill(led).frame(width: 7, height: 7)
-                Image(systemName: target.icon).font(.system(size: 15, weight: .medium))
+                Image(systemName: target.icon).font(.system(.subheadline, weight: .medium))
                 Text(target.title).font(TypeScale.title)
             }
             .foregroundColor(selected ? Palette.shell : Palette.text)

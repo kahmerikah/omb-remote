@@ -123,6 +123,7 @@ struct SignInScreen: View {
         VStack(alignment: .leading, spacing: Space.xs) {
             Text(title).font(TypeScale.caption).foregroundColor(Palette.faint)
             input()
+                .accessibilityLabel(title)
                 .focused($focus, equals: field)
                 .font(TypeScale.body).foregroundColor(Palette.text)
                 .padding(.horizontal, Space.m).frame(minHeight: 44)

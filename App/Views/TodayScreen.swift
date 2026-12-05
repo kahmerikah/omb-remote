@@ -239,7 +239,7 @@ struct ProposalRow: View {
     var body: some View {
         HStack(alignment: .top, spacing: Space.m) {
             Image(systemName: proposal.remindOnly ? Icon.checklist : Icon.approve)
-                .font(.system(size: 17, weight: .medium))
+                .font(.system(.body, weight: .medium))
                 .foregroundColor(proposal.remindOnly ? Palette.gold : Palette.accent)
                 .frame(width: 22)
             VStack(alignment: .leading, spacing: 2) {
@@ -249,7 +249,7 @@ struct ProposalRow: View {
                     .font(TypeScale.caption).foregroundColor(Palette.faint)
             }
             Spacer(minLength: 0)
-            Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundColor(Palette.faint)
+            Image(systemName: "chevron.right").font(.system(.caption, weight: .semibold)).foregroundColor(Palette.faint)
         }
         .row()
         .contentShape(Rectangle())

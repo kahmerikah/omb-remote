@@ -60,7 +60,7 @@ private struct SensitiveModifier: ViewModifier {
             } else {
                 VStack(spacing: Space.l) {
                     Spacer()
-                    Image(systemName: Icon.lock).font(.system(size: 32, weight: .medium)).foregroundColor(Palette.accent)
+                    Image(systemName: Icon.lock).font(.system(.largeTitle, weight: .medium)).foregroundColor(Palette.accent)
                     Text("\(area.title) is locked").font(TypeScale.title).foregroundColor(Palette.text)
                     Button("Unlock with Face ID") { Task { _ = await gate.unlock(area) } }
                         .buttonStyle(PrimaryButtonStyle()).padding(.horizontal, Space.xl)

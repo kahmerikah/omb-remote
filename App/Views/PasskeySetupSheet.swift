@@ -13,12 +13,12 @@ struct PasskeySetupSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Space.l) {
             Image(systemName: done ? "checkmark.circle.fill" : "faceid")
-                .font(.system(size: 40, weight: .regular))
+                .font(.system(.largeTitle, weight: .regular))
                 .foregroundColor(done ? Palette.ok : Palette.accent)
                 .padding(.top, Space.xl)
 
             Text(done ? "Face ID sign-in is on" : "Sign in with Face ID instead of a password")
-                .font(.system(size: 24, weight: .semibold)).foregroundColor(Palette.text)
+                .font(.system(.title2, weight: .semibold)).foregroundColor(Palette.text)
                 .fixedSize(horizontal: false, vertical: true)
 
             Text(done
