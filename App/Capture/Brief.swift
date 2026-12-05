@@ -23,14 +23,14 @@ struct Brief {
     var alerts: [String] = []        // failed or stale automations, things that need a look
     var vaultUnread = 0
 
-    static func build(model: AppModel, calendar: CalendarReader, captures: CaptureStore, now: Date = Date()) -> Brief {
+    static func build(model: AppModel?, calendar: CalendarReader, captures: CaptureStore, now: Date = Date()) -> Brief {
         var b = Brief()
         let events = Calendar.current.isDateInToday(now) ? calendar.today : calendar.events(on: now)
         var lines: [Line] = events.map {
             Line(id: "cal.\($0.id)", kind: .event, time: $0.start, allDay: $0.allDay, title: $0.title,
                  detail: $0.location?.isEmpty == false ? $0.location : nil)
         }
-        for e in model.home.events {
+        for e in model?.home.events ?? [] {
             guard let d = e.date, Calendar.current.isDate(d, inSameDayAs: now) else { continue }
             if lines.contains(where: { $0.title == e.title && $0.time.map { abs($0.timeIntervalSince(d)) < 60 } == true }) { continue }
             lines.append(Line(id: "hub.\(e.id)", kind: .event, time: d, allDay: false, title: e.title, detail: e.location))
@@ -58,9 +58,9 @@ struct Brief {
         }
         b.topTasks = Array(top.prefix(3))
         b.overdue = captures.overdue(now).filter { $0.id != b.firstTask?.id }
-        b.approvals = model.actions.proposals.filter { !$0.remindOnly }.count
+        b.approvals = model?.actions.proposals.filter { !$0.remindOnly }.count ?? 0
         b.unsorted = captures.unsorted.count
-        b.vaultUnread = model.vault.unread
+        b.vaultUnread = model?.vault.unread ?? 0
         b.alerts = Notifier.shared.runs.filter { $0.needsAttention(now: now) }.map { run in
             run.ok ? "\(run.title) hasn't updated since \(Fmt.ago(run.lastOK, now: now))" : "\(run.title) failed last time"
         }

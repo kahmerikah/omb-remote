@@ -20,7 +20,9 @@ final class Dictation: ObservableObject {
 
     var onDevice: Bool { recognizer?.supportsOnDeviceRecognition ?? false }
 
-    func toggle() { listening ? stop() : Task { await start() } }
+    func toggle() {
+        if listening { stop() } else { Task { await start() } }
+    }
 
     func start() async {
         problem = nil

@@ -18,6 +18,7 @@ final class CalendarReader: ObservableObject {
     @Published private(set) var today: [Event] = []
     @Published private(set) var access: EKAuthorizationStatus = EKEventStore.authorizationStatus(for: .event)
     private let store = EKEventStore()
+    static let shared = CalendarReader()
 
     var allowed: Bool { access == .fullAccess }
 

@@ -29,7 +29,10 @@ final class CaptureStore: ObservableObject {
     private var file: URL { dir.appendingPathComponent("captures.json") }
     var attachmentsDir: URL { dir.appendingPathComponent("captures", isDirectory: true) }
 
-    init() {
+    /// One store per process, so Siri and the app never write over each other.
+    static let shared = CaptureStore()
+
+    private init() {
         if let s = (try? Data(contentsOf: file)).flatMap({ try? JSONDecoder().decode(Stored.self, from: $0) }) {
             items = s.items; days = s.days; lastActive = s.lastActive; freshStartShownFor = s.freshStartShownFor
         }

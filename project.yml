@@ -27,6 +27,8 @@ targets:
       - framework: Vendor/TailscaleKit.framework
         embed: true
         codeSign: false
+      # Home and Lock Screen launcher widgets. CI also publishes an .ipa without them (see README).
+      - target: OMBWidgets
     info:
       path: App/Info.plist
       properties:
@@ -67,3 +69,25 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ENABLE_PREVIEWS: "NO"
         SWIFT_STRICT_CONCURRENCY: minimal
+  OMBWidgets:
+    type: app-extension
+    platform: iOS
+    sources:
+      - Widgets
+    dependencies:
+      - sdk: WidgetKit.framework
+      - sdk: SwiftUI.framework
+    info:
+      path: Widgets/Info.plist
+      properties:
+        CFBundleDisplayName: "$ØMB"
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.kyle.ombremote.widgets
+        TARGETED_DEVICE_FAMILY: "1"
+        SKIP_INSTALL: "YES"
+        ENABLE_PREVIEWS: "NO"
