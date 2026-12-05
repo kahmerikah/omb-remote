@@ -34,6 +34,8 @@ struct KeyDeck: View {
                         model.target = t; tab = .life
                     }
                 }
+                HardKey(icon: Icon.add, label: nil, lit: false, square: true) { model.showCapture = true }
+                    .accessibilityLabel("Capture")
                 HardKey(icon: Icon.settings, label: nil, lit: false, square: true) { showSettings = true }
                     .accessibilityLabel("Settings")
             }

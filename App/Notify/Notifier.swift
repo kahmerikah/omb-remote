@@ -184,8 +184,14 @@ final class Notifier: ObservableObject {
         }
     }
 
+    /// Supplies the morning brief (AppModel sets it). Runs when the digest is scheduled.
+    var briefLines: (@MainActor (Date) -> [String])?
+
     private func body(for slot: DigestSlot, items: [NotifyItem], now: Date) -> String {
         var lines: [String] = []
+        if slot == .morning, let brief = briefLines?(now), !brief.isEmpty {
+            lines += brief.prefix(4)
+        }
         if !items.isEmpty {
             lines += items.prefix(3).map(\.title)
             if items.count > 3 { lines.append("and \(items.count - 3) more") }
