@@ -38,6 +38,22 @@ repo or the build.
   is never moved silently, because that ends its session. Scan the code again to switch.
 - You can still type an address on the sign-in screen.
 
+## Trust layer (PDA phase 1)
+
+Everything the app does goes through one gate (`Packages/TrustKit`, unit-tested in CI):
+
+- **Action modes.** Every action kind is Automatic, Ask first or Remind only. Sending, paying, moving money,
+  cancelling, deleting, calls, sharing, booking and rescheduling can never be set below Ask first.
+- **Outside content is data.** Anything prompted by an email, text, web page, PDF or server notification can only
+  create a proposal. Only the Approve button on the approval sheet mints an approval, bound to that exact request.
+- **Activity log.** What, why, the data used, the mode, where it came from, your decision, the result and an undo
+  where possible. Settings → Activity log (Face ID), backed up to the Home hub (`/api/v1/pda`).
+- **Calm notifications.** Safety and time-critical items interrupt; everything else waits for the morning brief,
+  optional midday check or evening wrap-up. The wrap-up lists automations that failed or went stale.
+- **Focus shield and off-hours guard.** A focus block or an iOS Focus with the $ØMB filter holds non-urgent items;
+  work items wait for the morning outside work hours.
+- **Export.** Settings → Export your data: everything as JSON, CSVs, and the agenda as ICS.
+
 ## Face ID passkeys
 
 The first time you open the app after signing in, it offers to switch to Face ID sign-in. One Face ID check makes
