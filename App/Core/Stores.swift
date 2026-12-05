@@ -1,5 +1,6 @@
 import Foundation
 import SwiftUI
+import TrustKit
 
 /// Snapshots on disk: encrypted while the phone is locked, never backed up to iCloud.
 enum SnapshotFile {
@@ -88,13 +89,21 @@ final class HomeStore: ObservableObject {
     @Published var scanning = false
 
     private let file = "home"
+    private let actions: ActionCenter
 
-    init(link: Link) {
+    init(link: Link, actions: ActionCenter) {
         self.link = link
+        self.actions = actions
         if let snap = SnapshotFile.load(file, as: HomeSnapshot.self) {
             devices = snap.devices; shopping = snap.shopping; events = snap.events
             link.updatedAt = snap.updatedAt
         }
+        // Everything below runs through ActionCenter, by name, so proposals and undo survive a relaunch.
+        actions.register("home.power") { [weak self] p in await self?.doPower(p) ?? .failed }
+        actions.register("home.key") { [weak self] p in await self?.doKey(p) ?? .failed }
+        actions.register("home.list.add") { [weak self] p in await self?.doAdd(p) ?? .failed }
+        actions.register("home.list.done") { [weak self] p in await self?.doDone(p) ?? .failed }
+        actions.register("home.list.remove") { [weak self] p in await self?.doRemove(p) ?? .failed }
     }
 
     var lights: [Device] { devices.filter { $0.isLight } }
@@ -138,6 +147,23 @@ final class HomeStore: ObservableObject {
 
     /// Power uses explicit on/off, never "toggle", so a retry after an interruption can't flip it back.
     func setPower(_ device: Device, on: Bool) async -> Bool {
+        await actions.submit(ActionRequest(
+            kind: .deviceControl, action: "home.power", params: ["device": device.id, "on": on ? "1" : "0"],
+            summary: "Turn \(device.name) \(on ? "on" : "off")", dataUsed: [SourceRef(kind: "device", id: device.id, label: device.name)]
+        )).ok
+    }
+
+    /// Remote keys aren't logged when you press them yourself.
+    func press(_ device: Device, _ action: String) async -> Bool {
+        await actions.submit(ActionRequest(
+            kind: .deviceControl, action: "home.key", params: ["device": device.id, "key": action],
+            summary: "Press \(action.replacingOccurrences(of: "_", with: " ")) on \(device.name)", quiet: true
+        )).ok
+    }
+
+    private func doPower(_ p: [String: String]) async -> ActionCenter.Result {
+        guard let id = p["device"], let device = devices.first(where: { $0.id == id }) else { return .failed }
+        let on = p["on"] == "1"
         let action: String
         var params: [String: Any] = [:]
         switch device.service {
@@ -148,11 +174,16 @@ final class HomeStore: ObservableObject {
         update(device.id) { $0.state.power = on }
         let ok = await command(device, action, params)
         if !ok { update(device.id) { $0 = before } }
-        return ok
+        let undo = before.state.power.map { was in
+            UndoRecipe(action: "home.power", params: ["device": id, "on": was ? "1" : "0"],
+                       label: "Turn \(device.name) \(was ? "on" : "off")")
+        }
+        return .init(ok: ok, undo: undo)
     }
 
-    func press(_ device: Device, _ action: String) async -> Bool {
-        await command(device, action, [:])
+    private func doKey(_ p: [String: String]) async -> ActionCenter.Result {
+        guard let id = p["device"], let key = p["key"], let device = devices.first(where: { $0.id == id }) else { return .failed }
+        return .init(ok: await command(device, key, [:]))
     }
 
     private func command(_ device: Device, _ action: String, _ params: [String: Any]) async -> Bool {
@@ -171,51 +202,74 @@ final class HomeStore: ObservableObject {
         }
     }
 
-    // Shopping list: optimistic, rolled back on failure.
+    // Shopping list: optimistic, rolled back on failure. Each change can be undone.
 
     func addItem(_ name: String) async -> Bool {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return false }
-        do {
-            let item: ShoppingItem = try await BackgroundGuard.run("omb.shopping") {
-                try await link.client.post("smarthome/shopping", ["name": trimmed])
-            }
-            shopping.insert(item, at: 0)
-            persist()
-            return true
-        } catch {
-            link.fail(error)
-            return false
-        }
+        return await actions.submit(ActionRequest(
+            kind: .listEdit, action: "home.list.add", params: ["name": trimmed], summary: "Add \(trimmed) to the list"
+        )).ok
     }
 
     func setDone(_ item: ShoppingItem, _ done: Bool) async -> Bool {
-        guard let i = shopping.firstIndex(where: { $0.id == item.id }) else { return false }
-        shopping[i].done = done
-        do {
-            let _: ShoppingItem = try await BackgroundGuard.run("omb.shopping") {
-                try await link.client.patch("smarthome/shopping/\(item.id)", ["done": done])
-            }
-            persist()
-            return true
-        } catch {
-            if let j = shopping.firstIndex(where: { $0.id == item.id }) { shopping[j].done = !done }
-            link.fail(error)
-            return false
-        }
+        await actions.submit(ActionRequest(
+            kind: .listEdit, action: "home.list.done", params: ["id": item.id, "done": done ? "1" : "0"],
+            summary: done ? "Tick off \(item.name)" : "Untick \(item.name)"
+        )).ok
     }
 
     func remove(_ item: ShoppingItem) async -> Bool {
-        guard let i = shopping.firstIndex(of: item) else { return false }
-        shopping.remove(at: i)
+        await actions.submit(ActionRequest(
+            kind: .listEdit, action: "home.list.remove", params: ["id": item.id], summary: "Remove \(item.name) from the list"
+        )).ok
+    }
+
+    private func doAdd(_ p: [String: String]) async -> ActionCenter.Result {
+        guard let name = p["name"] else { return .failed }
         do {
-            try await BackgroundGuard.run("omb.shopping") { try await link.client.delete("smarthome/shopping/\(item.id)") }
+            let item: ShoppingItem = try await BackgroundGuard.run("omb.shopping") {
+                try await link.client.post("smarthome/shopping", ["name": name])
+            }
+            shopping.insert(item, at: 0)
             persist()
-            return true
+            return .init(ok: true, undo: UndoRecipe(action: "home.list.remove", params: ["id": item.id], label: "Remove \(name)"))
+        } catch {
+            link.fail(error)
+            return .failed
+        }
+    }
+
+    private func doDone(_ p: [String: String]) async -> ActionCenter.Result {
+        guard let id = p["id"], let i = shopping.firstIndex(where: { $0.id == id }) else { return .failed }
+        let done = p["done"] == "1"
+        let name = shopping[i].name
+        shopping[i].done = done
+        do {
+            let _: ShoppingItem = try await BackgroundGuard.run("omb.shopping") {
+                try await link.client.patch("smarthome/shopping/\(id)", ["done": done])
+            }
+            persist()
+            return .init(ok: true, undo: UndoRecipe(action: "home.list.done", params: ["id": id, "done": done ? "0" : "1"],
+                                                    label: done ? "Untick \(name)" : "Tick off \(name)"))
+        } catch {
+            if let j = shopping.firstIndex(where: { $0.id == id }) { shopping[j].done = !done }
+            link.fail(error)
+            return .failed
+        }
+    }
+
+    private func doRemove(_ p: [String: String]) async -> ActionCenter.Result {
+        guard let id = p["id"], let i = shopping.firstIndex(where: { $0.id == id }) else { return .failed }
+        let item = shopping.remove(at: i)
+        do {
+            try await BackgroundGuard.run("omb.shopping") { try await link.client.delete("smarthome/shopping/\(id)") }
+            persist()
+            return .init(ok: true, undo: UndoRecipe(action: "home.list.add", params: ["name": item.name], label: "Add \(item.name) back"))
         } catch {
             shopping.insert(item, at: min(i, shopping.count))
             link.fail(error)
-            return false
+            return .failed
         }
     }
 
@@ -248,14 +302,18 @@ final class VaultStore: ObservableObject {
     @Published var syncing = false
 
     private let file = "vault"
+    private let actions: ActionCenter
 
-    init(link: Link, homeLink: Link) {
+    init(link: Link, homeLink: Link, actions: ActionCenter) {
         self.link = link
         self.homeLink = homeLink
+        self.actions = actions
         if let snap = SnapshotFile.load(file, as: VaultSnapshot.self) {
             metrics = snap.metrics; activity = snap.activity; notices = snap.notices
             unread = snap.unread; sync = snap.sync; link.updatedAt = snap.updatedAt
         }
+        actions.register("vault.sync") { [weak self] _ in .init(ok: await self?.doSync() ?? false) }
+        actions.register("vault.markRead") { [weak self] p in await self?.doMarkRead(p) ?? .failed }
     }
 
     func refresh() async {
@@ -281,6 +339,10 @@ final class VaultStore: ObservableObject {
     }
 
     func runSync() async -> Bool {
+        await actions.submit(ActionRequest(kind: .sync, action: "vault.sync", summary: "Sync Home with Vault now")).ok
+    }
+
+    private func doSync() async -> Bool {
         guard homeLink.signedIn else { return false }
         syncing = true
         defer { syncing = false }
@@ -296,16 +358,26 @@ final class VaultStore: ObservableObject {
     }
 
     func markRead(_ notice: VaultNotice) async {
-        guard !notice.isRead, let i = notices.firstIndex(of: notice) else { return }
+        guard !notice.isRead else { return }
+        await actions.submit(ActionRequest(
+            kind: .markRead, action: "vault.markRead", params: ["id": notice.id], summary: "Mark a Vault notification read",
+            dataUsed: [SourceRef(kind: "notification", id: notice.id, label: "Vault notification")], quiet: true))
+    }
+
+    private func doMarkRead(_ p: [String: String]) async -> ActionCenter.Result {
+        guard let id = p["id"], let i = notices.firstIndex(where: { $0.id == id }), !notices[i].isRead else { return .failed }
+        let notice = notices[i]
         notices[i].isRead = true
         unread = max(0, unread - 1)
         do {
             let _: Empty = try await link.client.post("notifications/\(notice.id)/read")
             persist()
+            return .init(ok: true)
         } catch {
             if let j = notices.firstIndex(where: { $0.id == notice.id }) { notices[j].isRead = false }
             unread += 1
             link.fail(error)
+            return .failed
         }
     }
 

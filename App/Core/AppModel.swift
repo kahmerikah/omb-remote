@@ -2,6 +2,7 @@ import Combine
 import Foundation
 import LocalAuthentication
 import SwiftUI
+import TrustKit
 import UIKit
 
 /// Face ID / passcode lock. Locks on cold launch and after the app has been in the background
@@ -62,6 +63,7 @@ final class AppModel: ObservableObject {
     let vault: VaultStore
     let tailnet = Tailnet()
     let lock = AppLock()
+    let actions = ActionCenter()
 
     @Published var target: Target {
         didSet { UserDefaults.standard.set(target.rawValue, forKey: "ui.target"); kick() }
@@ -79,8 +81,8 @@ final class AppModel: ObservableObject {
     private var forwards: Set<AnyCancellable> = []
 
     init() {
-        home = HomeStore(link: homeLink)
-        vault = VaultStore(link: vaultLink, homeLink: homeLink)
+        home = HomeStore(link: homeLink, actions: actions)
+        vault = VaultStore(link: vaultLink, homeLink: homeLink, actions: actions)
         target = Target(rawValue: UserDefaults.standard.string(forKey: "ui.target") ?? "") ?? .home
         // Re-render the device frame when either connection changes (sign-in, address, status).
         let sources: [ObservableObjectPublisher] = [homeLink.objectWillChange, vaultLink.objectWillChange, vault.objectWillChange]
@@ -97,6 +99,20 @@ final class AppModel: ObservableObject {
                 await self.syncFromHome()
                 await self.refreshActive()
             }
+        }.store(in: &forwards)
+        actions.register("auth.signOut") { [weak self] p in
+            guard let self, let t = p["target"].flatMap(Target.init(rawValue:)) else { return .failed }
+            await self.endSession(t)
+            return .init(ok: true)
+        }
+        actions.register("auth.removePasskey") { [weak self] p in
+            guard let self, let t = p["target"].flatMap(Target.init(rawValue:)) else { return .failed }
+            await self.deletePasskey(t)
+            return .init(ok: true)
+        }
+        // ActionCenter changes (new proposals, the undo toast) redraw the app.
+        actions.objectWillChange.sink { [weak self] _ in
+            Task { @MainActor in self?.objectWillChange.send() }
         }.store(in: &forwards)
         powerObserver = NotificationCenter.default.addObserver(
             forName: .NSProcessInfoPowerStateDidChange, object: nil, queue: .main) { [weak self] _ in
@@ -243,6 +259,11 @@ final class AppModel: ObservableObject {
 
     /// Removes the passkey from the server (if we can reach it) and from this iPhone.
     func removePasskey(_ t: Target) async {
+        await actions.submit(ActionRequest(kind: .removeCredential, action: "auth.removePasskey", params: ["target": t.rawValue],
+                                           summary: "Remove the \(t.title) passkey from this iPhone and the server"))
+    }
+
+    private func deletePasskey(_ t: Target) async {
         let l = link(t)
         if l.signedIn, let info = Passkey.info(t) {
             struct Key: Decodable { let id: String; let credentialId: String }
@@ -257,6 +278,12 @@ final class AppModel: ObservableObject {
     }
 
     func signOut(_ t: Target) async {
+        await actions.submit(ActionRequest(kind: .signOut, action: "auth.signOut", params: ["target": t.rawValue],
+                                           summary: "Sign out of \(t.title) and end the session on the server"))
+    }
+
+    /// Ends a session without logging (used when the address changes, which is its own step).
+    private func endSession(_ t: Target) async {
         let l = link(t)
         await l.client.signOut()
         l.signedIn = false
@@ -270,7 +297,7 @@ final class AppModel: ObservableObject {
         if let a = try? APIClient.normalize(value), a == (try? APIClient.normalize(l.address)) {
             l.address = value; return             // same server, just written differently
         }
-        if l.signedIn { await signOut(t) }        // a session is tied to one server
+        if l.signedIn { await endSession(t) }     // a session is tied to one server
         Passkey.remove(t)                         // and so is its passkey
         l.address = value
         await l.applyAddress()

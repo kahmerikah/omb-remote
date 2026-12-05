@@ -12,6 +12,9 @@ settings:
     CODE_SIGNING_REQUIRED: "NO"
     CODE_SIGN_IDENTITY: ""
     DEVELOPMENT_TEAM: ""
+packages:
+  TrustKit:
+    path: Packages/TrustKit
 targets:
   OMBRemote:
     type: application
@@ -19,6 +22,7 @@ targets:
     sources:
       - App
     dependencies:
+      - package: TrustKit
       # Tailscale's embeddable library, built from source by CI (see .github/workflows/build.yml).
       - framework: Vendor/TailscaleKit.framework
         embed: true
