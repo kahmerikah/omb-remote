@@ -47,7 +47,7 @@ public enum ICSWriter {
     /// TEXT escaping: backslash, semicolon, comma and newlines.
     static func text(_ s: String) -> String {
         s.replacingOccurrences(of: "\\", with: "\\\\")
-            .replacingOccurrences(of: "\;", with: "\;")
+            .replacingOccurrences(of: ";", with: "\\;")
             .replacingOccurrences(of: ",", with: "\\,")
             .replacingOccurrences(of: "\r\n", with: "\\n")
             .replacingOccurrences(of: "\n", with: "\\n")
