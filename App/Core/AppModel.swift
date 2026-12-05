@@ -64,6 +64,7 @@ final class AppModel: ObservableObject {
     let tailnet = Tailnet()
     let lock = AppLock()
     let actions = ActionCenter()
+    private(set) var auditSync: AuditSync!
 
     @Published var target: Target {
         didSet { UserDefaults.standard.set(target.rawValue, forKey: "ui.target"); kick() }
@@ -116,9 +117,13 @@ final class AppModel: ObservableObject {
             await self.home.refresh()
             await self.vault.refresh()
         }
-        // ActionCenter changes (new proposals, the undo toast) redraw the app.
+        auditSync = AuditSync(actions: actions, link: homeLink)
+        // ActionCenter changes (new proposals, the undo toast) redraw the app and queue a log backup.
         actions.objectWillChange.sink { [weak self] _ in
-            Task { @MainActor in self?.objectWillChange.send() }
+            Task { @MainActor in
+                self?.objectWillChange.send()
+                self?.auditSync.schedule()
+            }
         }.store(in: &forwards)
         powerObserver = NotificationCenter.default.addObserver(
             forName: .NSProcessInfoPowerStateDidChange, object: nil, queue: .main) { [weak self] _ in
@@ -157,6 +162,7 @@ final class AppModel: ObservableObject {
         Task {
             if homeLink.signedIn || vaultLink.signedIn { await n.requestAuthorization() } else { await n.refreshAuthorization() }
             await n.rescheduleDigests()
+            await auditSync.run()
         }
     }
 
