@@ -1,0 +1,262 @@
+import BackgroundTasks
+import Foundation
+import SwiftUI
+import TrustKit
+import UserNotifications
+
+/// Calm notifications: safety and time-critical items interrupt; everything else waits for a digest
+/// (morning brief, optional midday check, evening wrap-up). Also keeps "last ran / result" for every
+/// automation so silent failures show up in the evening wrap-up.
+@MainActor
+final class Notifier: ObservableObject {
+    static let shared = Notifier()
+    static let refreshTaskID = "com.kyle.ombremote.refresh"
+
+    struct Queued: Codable, Hashable {
+        var item: NotifyItem
+        var slot: DigestSlot
+        /// When that digest fires; the item has been delivered once this passes.
+        var due: Date
+    }
+
+    struct Stored: Codable {
+        var settings = NotifySettings()
+        var queue: [Queued] = []
+        var runs: [String: AutomationRun] = [:]
+        var seen: Set<String> = []
+        var primed = false              // first load marks existing items seen instead of notifying
+        var focusUntil: Date?
+        var heldThisFocus = 0
+    }
+
+    @Published private(set) var stored: Stored
+    @Published private(set) var authorized: UNAuthorizationStatus = .notDetermined
+    /// Set when a Focus ends with items held, for a one-line note on Today.
+    @Published var heldNote: String?
+    /// Set by AppModel: what to do during a background refresh.
+    var backgroundWork: (() async -> Void)?
+
+    private let url: URL = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        .appendingPathComponent("notify.json")
+
+    private init() {
+        stored = (try? Data(contentsOf: url)).flatMap { try? JSONDecoder().decode(Stored.self, from: $0) } ?? Stored()
+    }
+
+    var settings: NotifySettings { stored.settings }
+    var queue: [Queued] { stored.queue }
+    var runs: [AutomationRun] { stored.runs.values.sorted { $0.title < $1.title } }
+
+    // MARK: permission
+
+    func refreshAuthorization() async {
+        authorized = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
+    }
+
+    /// Asked once, the first time a server is signed in, never on cold launch.
+    func requestAuthorization() async {
+        await refreshAuthorization()
+        guard authorized == .notDetermined else { return }
+        _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge])
+        await refreshAuthorization()
+        await rescheduleDigests()
+    }
+
+    // MARK: focus
+
+    /// A Focus Filter (Settings → Focus → $ØMB) or a focus block started here.
+    var focusActive: Bool {
+        if UserDefaults.standard.bool(forKey: FocusKeys.filterHold) { return true }
+        if let until = stored.focusUntil, until > Date() { return true }
+        return false
+    }
+
+    func startFocus(minutes: Int) {
+        stored.focusUntil = Date().addingTimeInterval(Double(minutes) * 60)
+        stored.heldThisFocus = 0
+        save()
+        Task { await scheduleFocusEnd() }
+    }
+
+    func endFocus() {
+        stored.focusUntil = nil
+        save()
+        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ["focus.end"])
+        focusEnded()
+    }
+
+    /// Called by the Focus Filter when your iOS Focus turns on or off.
+    func focusFilterChanged(hold: Bool) {
+        if hold { stored.heldThisFocus = 0; save() } else { focusEnded() }
+        objectWillChange.send()
+    }
+
+    /// Checks whether a timed focus block ran out while the app was closed.
+    func checkFocusExpiry() {
+        if let until = stored.focusUntil, until <= Date() {
+            stored.focusUntil = nil
+            save()
+            focusEnded()
+        }
+    }
+
+    private func focusEnded() {
+        let n = stored.heldThisFocus
+        stored.heldThisFocus = 0
+        save()
+        heldNote = n == 0 ? nil : "While you focused, $ØMB held \(n) item\(n == 1 ? "" : "s") for your next digest."
+    }
+
+    private func scheduleFocusEnd() async {
+        guard let until = stored.focusUntil else { return }
+        let c = UNMutableNotificationContent()
+        c.title = "Focus block done"
+        c.body = stored.heldThisFocus > 0 ? "$ØMB held some items for your next digest." : "Nothing came up while you focused."
+        c.interruptionLevel = .passive
+        c.threadIdentifier = "focus"
+        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: max(1, until.timeIntervalSinceNow), repeats: false)
+        try? await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "focus.end", content: c, trigger: trigger))
+    }
+
+    // MARK: posting
+
+    /// The single way anything reaches your lock screen.
+    func post(_ item: NotifyItem) async {
+        if stored.seen.contains(item.id) { return }
+        stored.seen.insert(item.id)
+        var item = item
+        switch NotificationRouter.route(item, settings: stored.settings, focusActive: focusActive) {
+        case .interrupt(let timeSensitive):
+            let c = UNMutableNotificationContent()
+            c.title = item.title
+            c.body = item.body
+            c.sound = .default
+            c.interruptionLevel = timeSensitive ? .timeSensitive : .active
+            c.threadIdentifier = item.category
+            c.categoryIdentifier = item.category
+            try? await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: item.id, content: c, trigger: nil))
+        case .digest(let slot):
+            if focusActive { item.heldByFocus = true; stored.heldThisFocus += 1 }
+            let due = NotificationRouter.nextFire(slot, after: Date(), settings: stored.settings)
+            stored.queue.append(Queued(item: item, slot: slot, due: due))
+        }
+        save()
+        await rescheduleDigests()
+    }
+
+    /// The first time a feed is loaded, its existing items are marked seen instead of notified.
+    func prime(_ ids: [String]) {
+        guard !stored.primed else { return }
+        stored.seen.formUnion(ids)
+        stored.primed = true
+        save()
+    }
+
+    var isPrimed: Bool { stored.primed }
+
+    // MARK: digests
+
+    /// Rebuilds the next morning, midday and evening digests from what's queued.
+    func rescheduleDigests() async {
+        let now = Date()
+        stored.queue.removeAll { $0.due <= now }           // already went out in a digest
+        if stored.seen.count > 5_000 { stored.seen = Set(stored.seen.suffix(2_000)) }
+        save()
+
+        let center = UNUserNotificationCenter.current()
+        center.removePendingNotificationRequests(withIdentifiers: DigestSlot.allCases.map { "digest.\($0.rawValue)" })
+        guard authorized == .authorized || authorized == .provisional else { return }
+
+        for slot in DigestSlot.allCases where stored.settings.isOn(slot) {
+            let fire = NotificationRouter.nextFire(slot, after: now, settings: stored.settings)
+            let items = NotificationRouter.digestItems(stored.queue.filter { $0.due <= fire }.map(\.item),
+                                                       slot: slot, settings: stored.settings)
+            let c = UNMutableNotificationContent()
+            c.title = slot.title
+            c.body = body(for: slot, items: items, now: fire)
+            c.interruptionLevel = .active
+            c.threadIdentifier = "digest"
+            c.categoryIdentifier = "digest"
+            let comps = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: fire)
+            let req = UNNotificationRequest(identifier: "digest.\(slot.rawValue)", content: c,
+                                            trigger: UNCalendarNotificationTrigger(dateMatching: comps, repeats: false))
+            try? await center.add(req)
+        }
+    }
+
+    private func body(for slot: DigestSlot, items: [NotifyItem], now: Date) -> String {
+        var lines: [String] = []
+        if !items.isEmpty {
+            lines += items.prefix(3).map(\.title)
+            if items.count > 3 { lines.append("and \(items.count - 3) more") }
+        }
+        if slot == .evening {
+            let attention = runs.filter { $0.needsAttention(now: now) }
+            lines += attention.map { run in
+                run.ok ? "\(run.title) hasn't updated since \(Fmt.ago(run.lastOK, now: now))" : "\(run.title) failed"
+            }
+        }
+        if lines.isEmpty {
+            return slot == .evening ? "Nothing needs you tonight. Close the day in $ØMB." : "Nothing new. Your day is in $ØMB."
+        }
+        return lines.joined(separator: "\n")
+    }
+
+    func update(_ change: (inout NotifySettings) -> Void) {
+        change(&stored.settings)
+        save()
+        Task { await rescheduleDigests() }
+    }
+
+    // MARK: automations
+
+    func record(_ id: String, _ title: String, staleAfter: TimeInterval, ok: Bool, note: String? = nil) {
+        var r = stored.runs[id] ?? AutomationRun(id: id, title: title, staleAfter: staleAfter)
+        r.title = title
+        r.record(ok: ok, note: note)
+        stored.runs[id] = r
+        save()
+    }
+
+    // MARK: background refresh
+
+    static func registerBackgroundTask() {
+        BGTaskScheduler.shared.register(forTaskWithIdentifier: refreshTaskID, using: nil) { task in
+            Task { @MainActor in
+                Notifier.shared.scheduleBackgroundRefresh()
+                let work = Task { @MainActor in
+                    await Notifier.shared.backgroundWork?()
+                    await Notifier.shared.rescheduleDigests()
+                    Notifier.shared.record("background", "Background refresh", staleAfter: 86_400, ok: true)
+                }
+                task.expirationHandler = { work.cancel() }
+                await work.value
+                task.setTaskCompleted(success: !work.isCancelled)
+            }
+        }
+    }
+
+    /// iOS decides the exact time; this asks for roughly every 30 minutes.
+    func scheduleBackgroundRefresh() {
+        let req = BGAppRefreshTaskRequest(identifier: Self.refreshTaskID)
+        req.earliestBeginDate = Date().addingTimeInterval(30 * 60)
+        try? BGTaskScheduler.shared.submit(req)
+    }
+
+    func clearQueue() {
+        stored.queue = []
+        save()
+        Task { await rescheduleDigests() }
+    }
+
+    private func save() {
+        objectWillChange.send()
+        guard let data = try? JSONEncoder().encode(stored) else { return }
+        try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? data.write(to: url, options: [.atomic, .completeFileProtection])
+    }
+}
+
+enum FocusKeys {
+    static let filterHold = "focus.filterHold"
+}

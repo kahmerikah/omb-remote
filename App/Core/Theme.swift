@@ -77,6 +77,8 @@ enum Icon {
     static let checkCircle = "checkmark.circle"
     static let warning = "exclamationmark.triangle"
     static let log = "list.bullet.rectangle"
+    static let bell = "bell.badge"
+    static let focus = "moon"
     static let power = "power"
     static let up = "chevron.up"
     static let down = "chevron.down"
