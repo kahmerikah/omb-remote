@@ -69,8 +69,10 @@ final class AppModel: ObservableObject {
     let tailnet = Tailnet()
     let lock = AppLock()
     let actions = ActionCenter()
-    let captures = CaptureStore()
-    let calendar = CalendarReader()
+    let captures = CaptureStore.shared
+    let calendar = CalendarReader.shared
+    /// The running app's model, if the UI is up (Siri intents can run without it).
+    private(set) static weak var current: AppModel?
     private(set) var auditSync: AuditSync!
     /// Set when you come back after a few days away: how many overdue items were parked.
     @Published var freshStart: FreshStartNote?
@@ -152,7 +154,14 @@ final class AppModel: ObservableObject {
                 self.restartPolling()
             }
         }
+        AppModel.current = self
+        if UserDefaults.standard.bool(forKey: Self.pendingCaptureKey) {
+            UserDefaults.standard.removeObject(forKey: Self.pendingCaptureKey)
+            showCapture = true
+        }
     }
+
+    static let pendingCaptureKey = "capture.pendingOpen"
 
     func link(_ t: Target) -> Link { t == .home ? homeLink : vaultLink }
     var activeLink: Link { link(target) }

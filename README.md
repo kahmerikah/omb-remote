@@ -16,8 +16,8 @@ the middle, and hardware-style keys under your thumb.
 
 ## Install
 
-1. Push to `main`. GitHub Actions scans for secrets, builds an unsigned `OMBRemote.ipa`, and attaches it to the
-   **latest** release.
+1. Push to `main`. GitHub Actions scans for secrets, runs the TrustKit tests, builds an unsigned `OMBRemote.ipa`
+   (and `OMBRemote-widgets.ipa`, the same app plus widgets), and attaches both to the **latest** release.
 2. Install it with Sling, the same way as PhotoSift.
 3. Open $ØMB and tap **Connect to Tailscale**. Sign in with the account your servers use; the iPhone joins your
    tailnet as `omb-remote`. You don't need the Tailscale app. On your PC, open $ØMB Home and choose **Pair $ØMB Remote**, then scan the QR
@@ -53,6 +53,28 @@ Everything the app does goes through one gate (`Packages/TrustKit`, unit-tested 
 - **Focus shield and off-hours guard.** A focus block or an iOS Focus with the $ØMB filter holds non-urgent items;
   work items wait for the morning outside work hours.
 - **Export.** Settings → Export your data: everything as JSON, CSVs, and the agenda as ICS.
+
+## Daily loop (PDA phase 2)
+
+- **Quick capture.** The + key (or the widget, `ombremote://capture`, or Siri) opens one sheet: type, talk, pick a
+  photo or scan a document. Dates, times and lengths are read on the phone ("dentist next Tue 3pm", "fix sink
+  Saturday 2 hours"). Voice is transcribed on device only; if the iPhone can't, $ØMB says so instead of uploading.
+  Text in photos and scans is recognized and kept with the item. **Brain dump** takes one line per item; sort them
+  later with one tap each (Today, Task, Idea, Note, Let go).
+- **Morning brief.** Today shows your calendar (read-only), hub events and dated captures in time order, what to
+  start with, overdue items, things waiting for your OK and heads-ups. The 7:00 digest carries the same brief.
+  Weather isn't included: WeatherKit needs a paid developer account.
+- **Evening wrap-up.** From 5 pm: what got done, what's still open (move to tomorrow, next week, drop, or done;
+  nothing moves unless you choose), three good things, and the first task for tomorrow, which leads the next brief.
+- **Fresh start.** After 3+ days away, overdue items are parked (not deleted) so Today shows only today. Mondays
+  and the 1st of the month get a lighter fresh-start note.
+- **Siri and Shortcuts.** "Add to $ØMB", "What's my day in $ØMB", "Quick capture in $ØMB" and "Is it safe to
+  spend in $ØMB" (says Money isn't set up yet). To capture from the Share Sheet, make a Shortcut with
+  **Add to $ØMB**, set it to receive text and URLs, and turn on **Show in Share Sheet**.
+- **Widgets.** `OMBRemote-widgets.ipa` adds a Home Screen and Lock Screen launcher for Quick capture. It shows no
+  personal data, so it needs no App Group. Use `OMBRemote.ipa` if your signer can't sign app extensions. A widget
+  that shows your day, and a real Share extension, need a shared App Group, which free sideload signing usually
+  strips.
 
 ## Face ID passkeys
 

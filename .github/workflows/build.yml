@@ -102,12 +102,18 @@ jobs:
         run: |
           mkdir -p Payload
           cp -R build/Build/Products/Release-iphoneos/OMBRemote.app Payload/
+          test -d Payload/OMBRemote.app/PlugIns/OMBWidgets.appex
+          zip -qry OMBRemote-widgets.ipa Payload
+          # The main .ipa leaves the widget extension out: some sideload signers can't sign extensions.
+          rm -rf Payload/OMBRemote.app/PlugIns
           zip -qry OMBRemote.ipa Payload
 
       - uses: actions/upload-artifact@v4
         with:
           name: OMBRemote-ipa
-          path: OMBRemote.ipa
+          path: |
+            OMBRemote.ipa
+            OMBRemote-widgets.ipa
 
       - name: Publish to the "latest" release
         if: github.ref == 'refs/heads/main'
@@ -115,6 +121,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete latest --yes --cleanup-tag || true
-          gh release create latest OMBRemote.ipa \
+          gh release create latest OMBRemote.ipa OMBRemote-widgets.ipa \
             --title "\$ØMB Remote (latest build)" \
-            --notes "Built from ${GITHUB_SHA::7}. Install OMBRemote.ipa with Sling."
+            --notes "Built from ${GITHUB_SHA::7}. Install OMBRemote.ipa with Sling. OMBRemote-widgets.ipa adds Home and Lock Screen widgets if your signer supports app extensions."
