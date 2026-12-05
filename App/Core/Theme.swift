@@ -44,17 +44,19 @@ enum Radius {
 }
 
 enum TypeScale {
-    static let headline = Font.system(size: 20, weight: .semibold)
-    static let title    = Font.system(size: 16, weight: .semibold)
-    static let body     = Font.system(size: 15)
-    static let caption  = Font.system(size: 12, weight: .medium)
-    static let key      = Font.system(size: 11, weight: .semibold)
+    // Text styles keep the same default sizes and grow with the iPhone's text size setting.
+    static let headline = Font.system(.title3, weight: .semibold)      // 20
+    static let title    = Font.system(.callout, weight: .semibold)     // 16
+    static let body     = Font.system(.subheadline)                    // 15
+    static let caption  = Font.system(.caption, weight: .medium)       // 12
+    static let key      = Font.system(.caption2, weight: .semibold)    // 11
     /// Monospace only for the LCD readout.
     static func lcd(_ size: CGFloat = 12, _ weight: Font.Weight = .medium) -> Font {
-        .system(size: size, weight: weight, design: .monospaced)
+        let style: Font.TextStyle = size <= 11 ? .caption2 : size <= 12 ? .caption : .footnote
+        return .system(style, design: .monospaced, weight: weight)
     }
     /// Big numbers: tabular so they don't jitter while updating.
-    static let stat = Font.system(size: 26, weight: .semibold).monospacedDigit()
+    static let stat = Font.system(.title, weight: .semibold).monospacedDigit()
 }
 
 /// One place for every SF Symbol so weights and metaphors stay consistent.
@@ -181,7 +183,7 @@ struct EmptyState: View {
     var action: (() -> Void)? = nil
     var body: some View {
         VStack(spacing: Space.s) {
-            Image(systemName: icon).font(.system(size: 26, weight: .medium)).foregroundColor(Palette.faint)
+            Image(systemName: icon).font(.system(.title, weight: .medium)).foregroundColor(Palette.faint)
             Text(title).font(TypeScale.title).foregroundColor(Palette.text).multilineTextAlignment(.center)
             if let message {
                 Text(message).font(TypeScale.body).foregroundColor(Palette.textDim)

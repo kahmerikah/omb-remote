@@ -59,6 +59,7 @@ struct StatusScreen: View {
                     if let ok = syncFeedback {
                         Image(systemName: ok ? Icon.check : "xmark")
                             .foregroundColor(ok ? Palette.ok : Palette.danger)
+                            .accessibilityLabel(ok ? "Sync finished" : "Sync failed")
                             .transition(.scale.combined(with: .opacity))
                     }
                 }
@@ -68,6 +69,7 @@ struct StatusScreen: View {
                         let ok = await store.runSync()
                         if ok { Haptics.success() } else { Haptics.failure() }
                         withAnimation(.spring(response: 0.3, dampingFraction: 0.6)) { syncFeedback = ok }
+                        AccessibilityNotification.Announcement(ok ? "Sync finished" : "Sync failed").post()
                         try? await Task.sleep(nanoseconds: 2_000_000_000)
                         withAnimation { syncFeedback = nil }
                     }

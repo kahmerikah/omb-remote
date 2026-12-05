@@ -17,7 +17,7 @@ struct ApprovalSheet: View {
             VStack(alignment: .leading, spacing: Space.l) {
                 Text(proposal.remindOnly ? "For you to do" : "Approve this?")
                     .font(TypeScale.caption).foregroundColor(Palette.faint).padding(.top, Space.xl)
-                Text(req.summary).font(.system(size: 22, weight: .semibold)).foregroundColor(Palette.text)
+                Text(req.summary).font(.system(.title2, weight: .semibold)).foregroundColor(Palette.text)
                     .fixedSize(horizontal: false, vertical: true)
 
                 if !req.details.isEmpty {

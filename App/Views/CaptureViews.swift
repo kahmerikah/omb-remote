@@ -11,9 +11,10 @@ struct CaptureRow: View {
         HStack(alignment: .top, spacing: Space.m) {
             Button(action: { Haptics.tap(); onToggle() }) {
                 Image(systemName: item.status == .done ? "checkmark.circle.fill" : "circle")
-                    .font(.system(size: 20, weight: .regular))
+                    .font(.system(.title3, weight: .regular))
                     .foregroundColor(item.status == .done ? Palette.ok : Palette.textDim)
-                    .frame(width: 28, height: 28)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel(item.status == .done ? "Mark not done" : "Mark done")
@@ -31,7 +32,7 @@ struct CaptureRow: View {
                     }
                     Spacer(minLength: 0)
                     if !item.attachments.isEmpty {
-                        Image(systemName: "paperclip").font(.system(size: 12)).foregroundColor(Palette.faint)
+                        Image(systemName: "paperclip").font(.system(.caption)).foregroundColor(Palette.faint)
                     }
                 }
                 .contentShape(Rectangle())
@@ -302,6 +303,7 @@ struct WrapUpSheet: View {
                 Section {
                     ForEach(0..<3, id: \.self) { i in
                         TextField(i == 0 ? "Something that went well" : "Another", text: $good[i])
+                            .accessibilityLabel("Good thing \(i + 1)")
                     }
                 } header: { Text("Good things") }
 

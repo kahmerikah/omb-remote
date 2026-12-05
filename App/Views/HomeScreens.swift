@@ -103,7 +103,7 @@ struct LightRow: View {
         let pending = store.pending.contains(device.id)
         HStack(spacing: Space.m) {
             Image(systemName: device.isOn ? "lightbulb.fill" : Icon.light)
-                .font(.system(size: 18, weight: .medium))
+                .font(.system(.body, weight: .medium))
                 .foregroundColor(device.isOn ? Palette.gold : Palette.faint)
                 .frame(width: 24)
             VStack(alignment: .leading, spacing: 2) {
@@ -147,7 +147,7 @@ struct ScreenRow: View {
         HStack(spacing: Space.m) {
             Button(action: open) {
                 HStack(spacing: Space.m) {
-                    Image(systemName: Icon.tv).font(.system(size: 18, weight: .medium))
+                    Image(systemName: Icon.tv).font(.system(.body, weight: .medium))
                         .foregroundColor(device.isOn ? Palette.accent : Palette.faint).frame(width: 24)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(device.name).font(TypeScale.title).foregroundColor(Palette.text).lineLimit(1)
@@ -155,7 +155,7 @@ struct ScreenRow: View {
                             .font(TypeScale.caption).foregroundColor(Palette.faint)
                     }
                     Spacer()
-                    Image(systemName: Icon.right).font(.system(size: 13, weight: .semibold)).foregroundColor(Palette.faint)
+                    Image(systemName: Icon.right).font(.system(.footnote, weight: .semibold)).foregroundColor(Palette.faint)
                 }
                 .contentShape(Rectangle())
             }
@@ -174,7 +174,7 @@ struct ScreenRow: View {
             } label: {
                 Group {
                     if pending { ProgressView().tint(Palette.text) } else {
-                        Image(systemName: Icon.power).font(.system(size: 16, weight: .semibold))
+                        Image(systemName: Icon.power).font(.system(.callout, weight: .semibold))
                     }
                 }
                 .foregroundColor(device.isOn ? Palette.shell : Palette.text)
@@ -197,10 +197,12 @@ struct NetworkRow: View {
             Circle().fill(device.online ? Palette.ok : Palette.faint).frame(width: 7, height: 7)
             Text(device.name).font(TypeScale.body).foregroundColor(Palette.textDim).lineLimit(1)
             Spacer()
-            Text(device.kind.capitalized).font(TypeScale.caption).foregroundColor(Palette.faint)
+            Text(device.online ? device.kind.capitalized : "\(device.kind.capitalized) · Offline")
+                .font(TypeScale.caption).foregroundColor(Palette.faint)
         }
         .row()
         .accessibilityElement(children: .combine)
+        .accessibilityValue(device.online ? "Online" : "Offline")
     }
 }
 
@@ -368,7 +370,7 @@ struct ListScreen: View {
                     Group {
                         if adding { ProgressView().tint(Palette.shell) } else { Image(systemName: Icon.add) }
                     }
-                    .font(.system(size: 17, weight: .bold)).foregroundColor(Palette.shell)
+                    .font(.system(.body, weight: .bold)).foregroundColor(Palette.shell)
                     .frame(width: 44, height: 44)
                     .background(RoundedRectangle(cornerRadius: Radius.row, style: .continuous).fill(Palette.accent))
                 }
@@ -430,7 +432,7 @@ struct ItemRow: View {
         } label: {
             HStack(spacing: Space.m) {
                 Image(systemName: item.done ? "checkmark.circle.fill" : "circle")
-                    .font(.system(size: 20, weight: .medium))
+                    .font(.system(.title3, weight: .medium))
                     .foregroundColor(item.done ? Palette.ok : Palette.faint)
                 Text(item.name).font(TypeScale.body)
                     .foregroundColor(item.done ? Palette.faint : Palette.text)
@@ -443,7 +445,8 @@ struct ItemRow: View {
             .row()
         }
         .buttonStyle(.plain)
-        .accessibilityAddTraits(item.done ? .isSelected : [])
+        .accessibilityAddTraits(.isToggle)
+        .accessibilityValue(item.done ? "Checked off" : "Not checked off")
     }
 }
 
