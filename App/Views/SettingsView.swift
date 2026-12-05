@@ -23,6 +23,9 @@ struct SettingsView: View {
                     NavigationLink { NotificationSettingsView() } label: {
                         Label("Notifications & focus", systemImage: Icon.bell)
                     }
+                    NavigationLink { ExportView().sensitive(.activity) } label: {
+                        Label("Export your data", systemImage: Icon.export)
+                    }
                 } header: { Text("Assistant") } footer: {
                     Text("Everything $ØMB does or proposes is logged here, with why and what it used. Sending, paying, cancelling and deleting always ask you first.")
                 }

@@ -205,6 +205,10 @@ actor APIClient {
         try await authed(path, method: "POST", body: body)
     }
 
+    func put<T: Decodable>(_ path: String, _ body: [String: Any]) async throws -> T {
+        try await authed(path, method: "PUT", body: body)
+    }
+
     func patch<T: Decodable>(_ path: String, _ body: [String: Any]) async throws -> T {
         try await authed(path, method: "PATCH", body: body)
     }
