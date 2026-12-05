@@ -13,6 +13,12 @@ enum Target: String, CaseIterable, Codable, Identifiable {
     }
 }
 
+/// Top-level sections. Today is new; Home and Vault are the Life area for now.
+/// Planner, Inbox and Money join this row as they ship.
+enum AppTab: String {
+    case today, life
+}
+
 enum HomeMode: String, CaseIterable, Identifiable {
     case devices, remote, list, agenda
     var id: String { rawValue }

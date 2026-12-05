@@ -1,4 +1,5 @@
 import SwiftUI
+import TrustKit
 
 struct SettingsView: View {
     @EnvironmentObject private var model: AppModel
@@ -8,6 +9,21 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
+                Section {
+                    NavigationLink {
+                        AuditLogView(actions: model.actions).sensitive(.activity)
+                    } label: {
+                        LabeledContent { Text("\(model.actions.entries.count)").monospacedDigit() } label: {
+                            Label("Activity log", systemImage: Icon.log)
+                        }
+                    }
+                    NavigationLink { ActionModesView(actions: model.actions) } label: {
+                        Label("Action modes", systemImage: Icon.approve)
+                    }
+                } header: { Text("Assistant") } footer: {
+                    Text("Everything $ØMB does or proposes is logged here, with why and what it used. Sending, paying, cancelling and deleting always ask you first.")
+                }
+
                 TailnetSection()
 
                 ForEach(Target.allCases) { t in
@@ -24,6 +40,12 @@ struct SettingsView: View {
                             Text("5 minutes").tag(300)
                             Text("15 minutes").tag(900)
                         }
+                    }
+                    Picker("Sensitive screens stay open", selection: Binding(get: { SensitiveGate.shared.minutes },
+                                                                            set: { SensitiveGate.shared.minutes = $0; SensitiveGate.shared.objectWillChange.send() })) {
+                        Text("1 minute").tag(1)
+                        Text("2 minutes").tag(2)
+                        Text("5 minutes").tag(5)
                     }
                 } header: { Text("Lock") } footer: {
                     Text(AppLock.available ? "Face ID falls back to your passcode." : "Set a passcode on this iPhone to use the lock.")

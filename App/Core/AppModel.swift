@@ -150,6 +150,7 @@ final class AppModel: ObservableObject {
 
     func pause() {
         tailnet.pause()
+        SensitiveGate.shared.lockAll()
         lock.didEnterBackground()
         poller?.cancel()
         poller = nil
