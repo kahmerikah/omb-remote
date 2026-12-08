@@ -129,8 +129,8 @@ final class BookingStore: ObservableObject {
         let to = Calendar.current.date(byAdding: .day, value: 60, to: Date()) ?? Date()
         let month = Self.monthKey(Date())
         do {
-            async let b: BookingsEnvelope = c.get("bookings?from=\(Self.iso(from))&to=\(Self.iso(to))")
-            async let s: BookingStats = c.get("bookings/stats?month=\(month)")
+            async let b: BookingsEnvelope = c.get("book?from=\(Self.iso(from))&to=\(Self.iso(to))")
+            async let s: BookingStats = c.get("book/stats?month=\(month)")
             let (list, st) = try await (b, s)
             bookings = list.bookings
             stats = st
@@ -148,17 +148,17 @@ final class BookingStore: ObservableObject {
 
     func loadSettings() async {
         let c = link.client
-        if let a: AvailabilityEnvelope = try? await c.get("bookings/availability") {
+        if let a: AvailabilityEnvelope = try? await c.get("book/availability") {
             days = a.days.sorted { $0.weekday < $1.weekday }
             timezone = a.timezone
         }
-        if let b: BlockedEnvelope = try? await c.get("bookings/blocked") {
+        if let b: BlockedEnvelope = try? await c.get("book/blocked") {
             blocked = b.blocked.sorted { $0.date < $1.date }
         }
     }
 
     func slots(on day: Date, excluding id: Int? = nil) async -> [BookingSlot] {
-        var path = "bookings/slots?date=\(Self.dayKey(day))"
+        var path = "book/slots?date=\(Self.dayKey(day))"
         if let id { path += "&exclude=\(id)" }
         let s: SlotsEnvelope? = try? await link.client.get(path)
         return s?.slots ?? []
@@ -248,7 +248,7 @@ final class BookingStore: ObservableObject {
     private func doStatus(_ p: [String: String]) async -> ActionCenter.Result {
         guard let id = p["id"], let status = p["status"] else { return .failed }
         do {
-            let r: OneBooking = try await link.client.patch("bookings/\(id)", ["status": status])
+            let r: OneBooking = try await link.client.patch("book/\(id)", ["status": status])
             replace(r.booking)
             return .init(ok: true)
         } catch { return .init(ok: false, note: (error as? APIError)?.message) }
@@ -257,7 +257,7 @@ final class BookingStore: ObservableObject {
     private func doReschedule(_ p: [String: String]) async -> ActionCenter.Result {
         guard let id = p["id"], let date = p["date"], let time = p["time"] else { return .failed }
         do {
-            let r: OneBooking = try await link.client.post("bookings/\(id)/reschedule", ["date": date, "time": time])
+            let r: OneBooking = try await link.client.post("book/\(id)/reschedule", ["date": date, "time": time])
             replace(r.booking)
             return .init(ok: true)
         } catch APIError.server(409) {
@@ -270,7 +270,7 @@ final class BookingStore: ObservableObject {
         for k in ["name", "email", "phone", "department", "notes", "service", "date", "time"] { body[k] = p[k] ?? "" }
         body["sendPaymentLink"] = p["pay"] == "1"
         do {
-            let r: OneBooking = try await link.client.post("bookings", body)
+            let r: OneBooking = try await link.client.post("book", body)
             bookings.append(r.booking)
             Notifier.shared.markSeen(["booking.\(r.booking.id)"])
             return .init(ok: true)
@@ -284,7 +284,7 @@ final class BookingStore: ObservableObject {
               let body = try? JSONSerialization.jsonObject(with: json) else { return .failed }
         let before = days
         do {
-            let r: AvailabilityEnvelope = try await link.client.put("bookings/availability", ["days": body])
+            let r: AvailabilityEnvelope = try await link.client.put("book/availability", ["days": body])
             days = r.days.sorted { $0.weekday < $1.weekday }
             let undo = (try? JSONEncoder().encode(before)).flatMap { String(data: $0, encoding: .utf8) }
                 .map { UndoRecipe(action: "bookings.hours", params: ["days": $0], label: "Put the old hours back") }
@@ -296,7 +296,7 @@ final class BookingStore: ObservableObject {
     private func doBlock(_ p: [String: String]) async -> ActionCenter.Result {
         guard let date = p["date"] else { return .failed }
         do {
-            let r: OneBlocked = try await link.client.post("bookings/blocked", ["date": date, "reason": p["reason"] ?? ""])
+            let r: OneBlocked = try await link.client.post("book/blocked", ["date": date, "reason": p["reason"] ?? ""])
             blocked = (blocked + [r.blocked]).sorted { $0.date < $1.date }
             return .init(ok: true, undo: UndoRecipe(action: "bookings.unblock", params: ["id": String(r.blocked.id), "date": date],
                                                     label: "Allow bookings on \(date) again"))
@@ -306,7 +306,7 @@ final class BookingStore: ObservableObject {
     private func doUnblock(_ p: [String: String]) async -> ActionCenter.Result {
         guard let id = p["id"] else { return .failed }
         do {
-            try await link.client.delete("bookings/blocked/\(id)")
+            try await link.client.delete("book/blocked/\(id)")
             let gone = blocked.first { String($0.id) == id }
             blocked.removeAll { String($0.id) == id }
             let undo = gone.map { UndoRecipe(action: "bookings.block", params: ["date": $0.date, "reason": $0.reason ?? ""],
