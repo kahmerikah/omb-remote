@@ -72,7 +72,7 @@ struct HardKey: View {
                         .font(.system(.caption2, weight: .bold)).monospacedDigit()
                         .foregroundColor(Palette.shell)
                         .padding(.horizontal, 5).padding(.vertical, 1)
-                        .background(Capsule().fill(Palette.accent))
+                        .background(Capsule().fill(Palette.gold))
                         .padding(5)
                         .accessibilityLabel("\(count) unread")
                 }
@@ -145,7 +145,6 @@ struct TargetKey: View {
         } label: {
             HStack(spacing: Space.s) {
                 Circle().fill(led).frame(width: 7, height: 7)
-                Image(systemName: target.icon).font(.system(.subheadline, weight: .medium))
                 Text(target.title).font(TypeScale.title)
             }
             .foregroundColor(selected ? Palette.shell : Palette.text)

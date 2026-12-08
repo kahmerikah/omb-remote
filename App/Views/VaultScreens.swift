@@ -25,19 +25,22 @@ struct StatusScreen: View {
                 } else if link.updatedAt == nil {
                     SkeletonRows(count: 2)
                 } else {
-                    LazyVGrid(columns: [GridItem(.flexible(), spacing: Space.s), GridItem(.flexible(), spacing: Space.s)],
-                              spacing: Space.s) {
-                        Stat(value: store.unread, label: "Unread")
-                        Stat(value: store.metrics.sessionsTotal, label: "Active sessions")
-                        Stat(value: store.metrics.moduleCount, label: "Modules on")
-                        Stat(value: store.metrics.usersTotal, label: "Accounts")
-                    }
+                    Stat(value: store.unread, label: "Unread")
+                    Text(vaultLine).font(TypeScale.caption).foregroundColor(Palette.faint).monospacedDigit()
                 }
 
                 syncCard
             }
         }
         .refreshable { await store.refresh() }
+    }
+
+    /// "3 sessions · 12 modules on · 4 accounts"
+    private var vaultLine: String {
+        let m = store.metrics
+        func n(_ v: Int?, _ one: String, _ many: String) -> String? { v.map { $0 == 1 ? "1 \(one)" : "\($0) \(many)" } }
+        return [n(m.sessionsTotal, "session", "sessions"), n(m.moduleCount, "module on", "modules on"),
+                n(m.usersTotal, "account", "accounts")].compactMap { $0 }.joined(separator: " · ")
     }
 
     private var headline: String {
@@ -56,22 +59,18 @@ struct StatusScreen: View {
                         Text(syncDetail(s)).font(TypeScale.caption).foregroundColor(Palette.faint).monospacedDigit()
                     }
                     Spacer()
-                    if let ok = syncFeedback {
-                        Image(systemName: ok ? Icon.check : "xmark")
-                            .foregroundColor(ok ? Palette.ok : Palette.danger)
-                            .accessibilityLabel(ok ? "Sync finished" : "Sync failed")
-                            .transition(.scale.combined(with: .opacity))
-                    }
+                }
+                if let ok = syncFeedback {
+                    Text(ok ? "Last sync finished." : "Last sync failed. Check that both servers are online.")
+                        .font(TypeScale.caption).foregroundColor(ok ? Palette.ok : Palette.danger)
                 }
                 Button {
                     Haptics.tap()
                     Task {
                         let ok = await store.runSync()
                         if ok { Haptics.success() } else { Haptics.failure() }
-                        withAnimation(.spring(response: 0.3, dampingFraction: 0.6)) { syncFeedback = ok }
+                        syncFeedback = ok
                         AccessibilityNotification.Announcement(ok ? "Sync finished" : "Sync failed").post()
-                        try? await Task.sleep(nanoseconds: 2_000_000_000)
-                        withAnimation { syncFeedback = nil }
                     }
                 } label: {
                     Label(store.syncing ? "Syncing" : "Sync now", systemImage: Icon.sync)
@@ -97,8 +96,6 @@ struct Stat: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(value.map(String.init) ?? "–").font(TypeScale.stat).foregroundColor(Palette.text)
-                .contentTransition(.numericText())
-                .animation(.easeOut, value: value)
             Text(label).font(TypeScale.caption).foregroundColor(Palette.faint)
         }
         .row()

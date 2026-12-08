@@ -117,17 +117,37 @@ extension Color {
 
 // MARK: - Shared pieces
 
-/// A row/card sitting on the screen glass.
+/// A plain row on the glass, separated by a hairline. Only a highlighted row (something you act on as
+/// one unit) gets a panel of its own, so boxes never nest inside boxes.
 struct Row: ViewModifier {
     var highlighted = false
     func body(content: Content) -> some View {
-        content
-            .padding(Radius.rowPad + 4)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: Radius.row, style: .continuous)
-                .fill(highlighted ? Palette.key : Palette.panel))
-            .overlay(RoundedRectangle(cornerRadius: Radius.row, style: .continuous)
-                .stroke(highlighted ? Palette.accent.opacity(0.5) : Palette.line, lineWidth: 1))
+        if highlighted {
+            content
+                .padding(Radius.rowPad + 4)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(RoundedRectangle(cornerRadius: Radius.row, style: .continuous).fill(Palette.key))
+                .overlay(RoundedRectangle(cornerRadius: Radius.row, style: .continuous)
+                    .stroke(Palette.accent.opacity(0.5), lineWidth: 1))
+        } else {
+            content
+                .padding(.vertical, Space.m)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .overlay(alignment: .bottom) { Rectangle().fill(Palette.line).frame(height: 1) }
+        }
+    }
+}
+
+/// A titled group on a screen. Sentence case: capitals are for the LCD only.
+struct ScreenSection<Content: View>: View {
+    let title: String
+    @ViewBuilder var content: Content
+    var body: some View {
+        VStack(alignment: .leading, spacing: Space.xs) {
+            Text(title).font(TypeScale.title).foregroundColor(Palette.textDim)
+                .accessibilityAddTraits(.isHeader)
+            content
+        }
     }
 }
 
@@ -153,25 +173,13 @@ struct ScreenHeadline: View {
     }
 }
 
-/// Placeholder rows while the first load is in flight.
+/// First load in flight. The LCD's scan bar already shows activity, so this is just a line of text.
 struct SkeletonRows: View {
     var count = 4
-    @State private var dim = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var body: some View {
-        VStack(spacing: Space.s) {
-            ForEach(0..<count, id: \.self) { _ in
-                RoundedRectangle(cornerRadius: Radius.row, style: .continuous)
-                    .fill(Palette.panel)
-                    .frame(height: 52)
-                    .opacity(dim ? 0.45 : 0.9)
-            }
-        }
-        .onAppear {
-            guard !reduceMotion else { return }
-            withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) { dim = true }
-        }
-        .accessibilityLabel("Loading")
+        Text("Loading…").font(TypeScale.body).foregroundColor(Palette.faint)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.vertical, Space.m)
     }
 }
 

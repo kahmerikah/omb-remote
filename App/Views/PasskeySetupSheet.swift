@@ -68,7 +68,7 @@ struct PasskeySetupSheet: View {
                 let failedTargets = try await model.setUpPasskeys()
                 if failedTargets.isEmpty {
                     Haptics.success()
-                    withAnimation(.spring(response: 0.35, dampingFraction: 0.7)) { done = true }
+                    done = true
                 } else {
                     Haptics.failure()
                     failed = true

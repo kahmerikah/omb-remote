@@ -33,24 +33,24 @@ struct BookingsScreen: View {
     }
 
     @ViewBuilder private var content: some View {
-        ScreenHeadline(text: headline, detail: store.stats.map { "\(BookingStore.money($0.monthRevenueCents)) paid this month" })
+        ScreenHeadline(text: headline, detail: monthLine)
 
-        HStack(spacing: Space.s) {
-            Button { showNew = true } label: { Label("Book a client", systemImage: Icon.add) }
-                .buttonStyle(SecondaryButtonStyle())
-            Button { showHours = true } label: { Label("Hours", systemImage: "clock") }
-                .buttonStyle(SecondaryButtonStyle())
-        }
+        Button("Book a client") { showNew = true }
+            .buttonStyle(PrimaryButtonStyle())
 
         if !store.needsConfirming.isEmpty {
-            section("To confirm") {
+            ScreenSection(title: "To confirm") {
                 ForEach(store.needsConfirming) { b in row(b, showDay: true) }
             }
         }
 
-        DayStrip(day: $day, counts: { store.on($0).filter(\.isOpen).count })
+        VStack(alignment: .trailing, spacing: Space.xs) {
+            DayStrip(day: $day, counts: { store.on($0).filter(\.isOpen).count })
+            Button("Hours and closed days") { showHours = true }
+                .font(TypeScale.body).foregroundColor(Palette.accent).frame(minHeight: 44)
+        }
 
-        section(day.formatted(.dateTime.weekday(.wide).month(.wide).day())) {
+        ScreenSection(title: day.formatted(.dateTime.weekday(.wide).month(.wide).day())) {
             let list = store.on(day)
             if list.isEmpty {
                 Text("No sessions.").font(TypeScale.body).foregroundColor(Palette.faint)
@@ -58,19 +58,14 @@ struct BookingsScreen: View {
             ForEach(list) { b in row(b, showDay: false) }
         }
 
-        if let s = store.stats {
-            section("This month") {
-                HStack {
-                    stat("\(s.confirmed)", "confirmed")
-                    stat("\(s.completed)", "done")
-                    stat("\(s.unpaid)", "unpaid")
-                    stat("\(s.cancelled)", "cancelled")
-                }
-                if let top = s.popularSlots.first {
-                    Text("Most booked time: \(top.time) (\(top.count))").font(TypeScale.caption).foregroundColor(Palette.faint)
-                }
-            }
-        }
+    }
+
+    /// "This month: $420 paid · 12 confirmed · 3 done · 1 unpaid"
+    private var monthLine: String? {
+        guard let s = store.stats else { return nil }
+        var parts = ["This month: \(BookingStore.money(s.monthRevenueCents)) paid", "\(s.confirmed) confirmed", "\(s.completed) done"]
+        if s.unpaid > 0 { parts.append("\(s.unpaid) unpaid") }
+        return parts.joined(separator: " · ")
     }
 
     private var headline: String {
@@ -83,20 +78,7 @@ struct BookingsScreen: View {
         Button { open = b } label: { BookingRow(booking: b, showDay: showDay) }.buttonStyle(.plain)
     }
 
-    private func stat(_ value: String, _ label: String) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(value).font(TypeScale.stat).foregroundColor(Palette.text)
-            Text(label).font(TypeScale.caption).foregroundColor(Palette.faint)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
 
-    private func section<C: View>(_ title: String, @ViewBuilder _ content: () -> C) -> some View {
-        VStack(alignment: .leading, spacing: Space.s) {
-            Text(title.uppercased()).font(TypeScale.caption).foregroundColor(Palette.faint)
-            content()
-        }
-    }
 }
 
 struct BookingRow: View {

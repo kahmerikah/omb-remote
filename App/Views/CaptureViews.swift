@@ -123,7 +123,7 @@ struct CaptureDetailSheet: View {
                                     store.update(id) { $0.status = .open; $0.due = Calendar.current.startOfDay(for: Date()); $0.hasTime = false }
                                 }
                             } else if item.status == .open {
-                                Button("Let it go") { store.update(id) { $0.status = .dropped }; dismiss() }
+                                Button("Drop") { store.update(id) { $0.status = .dropped }; dismiss() }
                             }
                             Button("Delete", role: .destructive) { confirmDelete = true }
                         } footer: {
@@ -141,7 +141,7 @@ struct CaptureDetailSheet: View {
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
             .confirmationDialog("Delete this item and its photos?", isPresented: $confirmDelete, titleVisibility: .visible) {
                 Button("Delete", role: .destructive) { store.delete(id); dismiss() }
-            } message: { Text("This can't be undone. \"Let it go\" hides it instead.") }
+            } message: { Text("This can't be undone. \"Drop\" hides it instead.") }
         }
         .tint(Palette.accent)
     }
@@ -183,7 +183,7 @@ struct TriageSheet: View {
                                 chip("Task") { store.update(item.id) { $0.kind = .task } }
                                 chip("Idea") { store.update(item.id) { $0.kind = .idea } }
                                 chip("Note") { store.update(item.id) { $0.kind = .note } }
-                                chip("Let go") { store.update(item.id) { $0.status = .dropped } }
+                                chip("Drop") { store.update(item.id) { $0.status = .dropped } }
                             }
                         }
                         .row()
@@ -238,7 +238,7 @@ struct ParkedSheet: View {
                                 store.update(item.id) { $0.status = .open; $0.due = Calendar.current.startOfDay(for: Date()); $0.hasTime = false }
                             }
                             .font(TypeScale.title).foregroundColor(Palette.accent)
-                            Button("Let go") { store.update(item.id) { $0.status = .dropped } }
+                            Button("Drop") { store.update(item.id) { $0.status = .dropped } }
                                 .font(TypeScale.body).foregroundColor(Palette.faint)
                         }
                         .row()
@@ -275,7 +275,7 @@ struct WrapUpSheet: View {
         NavigationStack {
             Form {
                 Section {
-                    if done.isEmpty { Text("Nothing checked off today. That's allowed.").foregroundColor(Palette.faint) }
+                    if done.isEmpty { Text("Nothing done today.").foregroundColor(Palette.faint) }
                     ForEach(done) { Label($0.text, systemImage: "checkmark").foregroundColor(Palette.textDim) }
                 } header: { Text("Done today") }
 

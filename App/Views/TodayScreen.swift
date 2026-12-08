@@ -25,14 +25,14 @@ struct TodayScreen: View {
                 banners
 
                 if !waiting.isEmpty {
-                    section("Waiting for you") {
+                    ScreenSection(title: "Waiting for you") {
                         ForEach(waiting) { p in
                             Button { open = p } label: { ProposalRow(proposal: p) }.buttonStyle(.plain)
                         }
                     }
                 }
 
-                section("Today") {
+                ScreenSection(title: "Today") {
                     if brief.plan.isEmpty {
                         Text(calendar.allowed ? "Nothing scheduled. Capture something with +." : "Nothing dated for today yet.")
                             .font(TypeScale.body).foregroundColor(Palette.faint)
@@ -47,7 +47,7 @@ struct TodayScreen: View {
                 }
 
                 if !brief.topTasks.isEmpty {
-                    section(brief.firstTask != nil ? "Start with" : "Top tasks") {
+                    ScreenSection(title: brief.firstTask != nil ? "Start with" : "Top tasks") {
                         ForEach(brief.topTasks) { item in
                             CaptureRow(item: item, onToggle: { captures.setDone(item.id, true) }, onOpen: { openItem = item.id })
                         }
@@ -55,7 +55,7 @@ struct TodayScreen: View {
                 }
 
                 if !brief.overdue.isEmpty {
-                    section("Overdue") {
+                    ScreenSection(title: "Overdue") {
                         ForEach(brief.overdue.prefix(5)) { item in
                             CaptureRow(item: item, onToggle: { captures.setDone(item.id, true) }, onOpen: { openItem = item.id })
                         }
@@ -77,7 +77,7 @@ struct TodayScreen: View {
                 }
 
                 if !brief.alerts.isEmpty || brief.vaultUnread > 0 {
-                    section("Heads-up") {
+                    ScreenSection(title: "Heads-up") {
                         ForEach(brief.alerts, id: \.self) { a in
                             Label(a, systemImage: Icon.warning).font(TypeScale.body).foregroundColor(Palette.gold)
                                 .fixedSize(horizontal: false, vertical: true).row()
@@ -90,7 +90,7 @@ struct TodayScreen: View {
                 }
 
                 if !reminders.isEmpty {
-                    section("For you to do") {
+                    ScreenSection(title: "For you to do") {
                         ForEach(reminders) { p in
                             Button { open = p } label: { ProposalRow(proposal: p) }.buttonStyle(.plain)
                         }
@@ -99,14 +99,14 @@ struct TodayScreen: View {
 
                 if showWrapUpEntry {
                     Button { showWrapUp = true } label: {
-                        Label(closedToday ? "Day closed. Change the wrap-up" : "Wrap up the day", systemImage: "moon.stars")
+                        Text(closedToday ? "Day closed. Change the wrap-up" : "Wrap up the day")
                     }
                     .buttonStyle(SecondaryButtonStyle())
                 }
 
-                section("Recent activity") {
+                ScreenSection(title: "Recent activity") {
                     if recent.isEmpty {
-                        Text("Actions you and NODA take show up here, with an undo where possible.")
+                        Text("Nothing yet today.")
                             .font(TypeScale.body).foregroundColor(Palette.faint)
                             .fixedSize(horizontal: false, vertical: true)
                     } else {
@@ -138,13 +138,10 @@ struct TodayScreen: View {
         if let fs = model.freshStart {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(fs.parked > 0 ? "Welcome back. Today is a clean slate." : (fs.occasion ?? "Fresh start"))
+                    Text(fs.parked > 0 ? "Welcome back. \(fs.parked) overdue \(fs.parked == 1 ? "item" : "items") moved to Parked." : (fs.occasion ?? "New week"))
                         .font(TypeScale.title).foregroundColor(Palette.text)
                     if fs.parked > 0 {
-                        Text("\(fs.parked) overdue \(fs.parked == 1 ? "item is" : "items are") parked, not lost.")
-                            .font(TypeScale.body).foregroundColor(Palette.textDim)
-                    } else {
-                        Text("Pick one thing that would make this week feel good.")
+                        Text("They're not deleted. Bring back what still matters.")
                             .font(TypeScale.body).foregroundColor(Palette.textDim)
                     }
                 }
@@ -226,12 +223,6 @@ struct TodayScreen: View {
         return "Focus on\(until). \(held) held for later."
     }
 
-    private func section<C: View>(_ title: String, @ViewBuilder _ content: () -> C) -> some View {
-        VStack(alignment: .leading, spacing: Space.s) {
-            Text(title.uppercased()).font(TypeScale.caption).foregroundColor(Palette.faint)
-            content()
-        }
-    }
 }
 
 struct ProposalRow: View {

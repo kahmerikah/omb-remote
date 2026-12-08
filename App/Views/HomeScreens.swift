@@ -55,7 +55,7 @@ struct DevicesScreen: View {
                             }
                             .padding(.top, Space.s)
                         } label: {
-                            Text("Other on the network · \(store.others.count)")
+                            Text(store.others.count == 1 ? "1 other device on the network" : "\(store.others.count) other devices on the network")
                                 .font(TypeScale.caption).foregroundColor(Palette.faint).monospacedDigit()
                         }
                         .tint(Palette.faint)
@@ -80,7 +80,7 @@ struct DevicesScreen: View {
     }
 }
 
-/// Reports a command's result on the row itself: spinner while sending, a shake + red edge on failure.
+/// Reports a command's result on the row itself: spinner while sending, a red edge on failure.
 struct CommandFeedback: ViewModifier {
     let pending: Bool
     let failed: Bool
@@ -127,9 +127,7 @@ struct LightRow: View {
         Task {
             let ok = await store.setPower(device, on: on)
             if !ok {
-                Haptics.failure()
                 failed = true
-                withAnimation(.linear(duration: 0.35)) { shake += 1 }
             }
         }
     }
@@ -167,8 +165,7 @@ struct ScreenRow: View {
                 failed = false
                 Task {
                     if !(await store.setPower(device, on: !device.isOn)) {
-                        Haptics.failure(); failed = true
-                        withAnimation(.linear(duration: 0.35)) { shake += 1 }
+                        failed = true
                     }
                 }
             } label: {
@@ -285,7 +282,7 @@ struct DPad: View {
     }
 }
 
-/// One remote button. Flashes green when the hub confirms, shakes red when it doesn't.
+/// One remote button. Flashes green when the hub confirms, red when it doesn't.
 struct RemoteKey: View {
     @ObservedObject var store: HomeStore
     let device: Device
@@ -307,10 +304,6 @@ struct RemoteKey: View {
             Task {
                 let ok = await send(device)
                 busy = false
-                if !ok {
-                    Haptics.failure()
-                    withAnimation(.linear(duration: 0.35)) { shake += 1 }
-                }
                 withAnimation(.easeOut(duration: 0.12)) { flash = ok ? Palette.ok : Palette.danger }
                 try? await Task.sleep(nanoseconds: 350_000_000)
                 withAnimation(reduceMotion ? nil : .easeOut(duration: 0.3)) { flash = nil }
@@ -413,9 +406,7 @@ struct ListScreen: View {
                 Haptics.success()
                 if draft == name { draft = "" }
             } else {
-                Haptics.failure()
                 failed = true
-                withAnimation(.linear(duration: 0.35)) { shake += 1 }
             }
             adding = false
         }
@@ -428,7 +419,7 @@ struct ItemRow: View {
     var body: some View {
         Button {
             Haptics.tap()
-            Task { if !(await store.setDone(item, !item.done)) { Haptics.failure() } }
+            Task { _ = await store.setDone(item, !item.done) }
         } label: {
             HStack(spacing: Space.m) {
                 Image(systemName: item.done ? "checkmark.circle.fill" : "circle")
