@@ -10,6 +10,7 @@ the middle, and hardware-style keys under your thumb.
 | **Home** → Remote | D-pad, OK, back, home, play, volume, mute for Roku and Sony BRAVIA |
 | **Home** → List | The shared shopping list |
 | **Home** → Agenda | Upcoming events from the Home dashboard |
+| **Home** → Book | Photo-session bookings (formerly simple_scheduler): confirm, complete, move or cancel, book a client, set hours and closed days |
 | **Vault** → Status | Unread, sessions, modules, accounts, plus Home ⇄ Vault sync with "Sync now" |
 | **Vault** → Inbox | Vault notifications; tapping one marks it read |
 | **Vault** → Activity | Recent Vault activity, warnings first in the headline |
@@ -75,6 +76,14 @@ Everything the app does goes through one gate (`Packages/TrustKit`, unit-tested 
   personal data, so it needs no App Group. Use `OMBRemote.ipa` if your signer can't sign app extensions. A widget
   that shows your day, and a real Share extension, need a shared App Group, which free sideload signing usually
   strips.
+
+## Bookings (formerly simple_scheduler)
+
+The booking system now runs as the `bookings` module on $ØMB Home: the database, open-slot rules, Stripe checkout and
+webhook, client email (Postmark), SMS (Twilio), Google Calendar and the 24-hour and 1-hour reminders. NODA is the
+admin side. Anything that emails or texts a client (confirm, complete, cancel, move, book a client) goes through
+the action gate like every other outbound action, and cancelling asks first. New bookings arrive as notifications
+in the next digest; today's sessions show in the morning brief. Payment keys never touch the phone.
 
 ## Face ID passkeys
 

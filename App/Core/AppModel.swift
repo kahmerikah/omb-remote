@@ -65,6 +65,7 @@ final class AppModel: ObservableObject {
     let homeLink = Link(target: .home)
     let vaultLink = Link(target: .vault)
     let home: HomeStore
+    let bookings: BookingStore
     let vault: VaultStore
     let tailnet = Tailnet()
     let lock = AppLock()
@@ -98,6 +99,7 @@ final class AppModel: ObservableObject {
 
     init() {
         home = HomeStore(link: homeLink, actions: actions)
+        bookings = BookingStore(link: homeLink, actions: actions)
         vault = VaultStore(link: vaultLink, homeLink: homeLink, actions: actions)
         target = Target(rawValue: UserDefaults.standard.string(forKey: "ui.target") ?? "") ?? .home
         // Re-render the device frame when either connection changes (sign-in, address, status).
@@ -131,6 +133,7 @@ final class AppModel: ObservableObject {
         Notifier.shared.backgroundWork = { [weak self] in
             guard let self else { return }
             await self.home.refresh()
+            await self.bookings.refresh()
             await self.vault.refresh()
         }
         auditSync = AuditSync(actions: actions, link: homeLink)
@@ -354,7 +357,7 @@ final class AppModel: ObservableObject {
         await l.client.signOut()
         l.signedIn = false
         l.phase = .idle
-        if t == .home { home.clear() } else { vault.clear() }
+        if t == .home { home.clear(); bookings.clear() } else { vault.clear() }
     }
 
     func setAddress(_ t: Target, _ value: String) async {

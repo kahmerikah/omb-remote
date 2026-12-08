@@ -154,6 +154,12 @@ final class Notifier: ObservableObject {
 
     var isPrimed: Bool { stored.primed }
 
+    /// Marks items as already seen without notifying (a feature's first load).
+    func markSeen(_ ids: [String]) {
+        stored.seen.formUnion(ids)
+        save()
+    }
+
     // MARK: digests
 
     /// Rebuilds the next morning, midday and evening digests from what's queued.

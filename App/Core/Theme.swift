@@ -74,6 +74,7 @@ enum Icon {
     static let pair = "qrcode.viewfinder"
     static let tailnet = "network"
     static let today = "sun.max"
+    static let bookings = "camera"
     static let approve = "hand.raised"
     static let checklist = "checklist.unchecked"
     static let checkCircle = "checkmark.circle"

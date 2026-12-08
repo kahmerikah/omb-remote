@@ -85,6 +85,7 @@ struct RootView: View {
                 case .remote: RemoteScreen(store: model.home, selectedID: $remoteDeviceID)
                 case .list: ListScreen(store: model.home)
                 case .agenda: AgendaScreen(store: model.home)
+                case .bookings: BookingsScreen(store: model.bookings)
                 }
             case .vault:
                 switch VaultMode(rawValue: vaultMode) ?? .status {

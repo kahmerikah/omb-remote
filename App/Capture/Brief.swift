@@ -35,6 +35,10 @@ struct Brief {
             if lines.contains(where: { $0.title == e.title && $0.time.map { abs($0.timeIntervalSince(d)) < 60 } == true }) { continue }
             lines.append(Line(id: "hub.\(e.id)", kind: .event, time: d, allDay: false, title: e.title, detail: e.location))
         }
+        for s in model?.bookings.on(now).filter(\.isOpen) ?? [] {
+            lines.append(Line(id: "book.\(s.id)", kind: .event, time: s.startDate, allDay: false,
+                              title: "\(s.title): \(s.name)", detail: s.status == "pending" ? "Not confirmed yet" : nil))
+        }
         for c in captures.dueToday(now) {
             lines.append(Line(id: "cap.\(c.id)", kind: .task, time: c.hasTime ? c.due : nil, allDay: !c.hasTime,
                               title: c.text, detail: c.durationMinutes.map { Fmt.duration($0 * 60) }))

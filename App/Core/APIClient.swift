@@ -235,7 +235,14 @@ actor APIClient {
         let viaTailnet = Tailnet.isTailnetHost(base.host ?? "")
         let session: URLSession
         if viaTailnet { session = try await TailnetNode.shared.readySession() } else { session = self.session }
-        var req = URLRequest(url: base.appendingPathComponent("api/v1/" + path))
+        // "bookings?from=…": the query goes in URLComponents, not the path (which would escape the "?").
+        let parts = path.split(separator: "?", maxSplits: 1).map(String.init)
+        var url = base.appendingPathComponent("api/v1/" + parts[0])
+        if parts.count == 2, var comps = URLComponents(url: url, resolvingAgainstBaseURL: false) {
+            comps.query = parts[1]
+            url = comps.url ?? url
+        }
+        var req = URLRequest(url: url)
         req.httpMethod = method
         if let bearer { req.setValue("Bearer \(bearer)", forHTTPHeaderField: "Authorization") }
         if let body {
