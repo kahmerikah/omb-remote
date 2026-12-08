@@ -206,8 +206,8 @@ struct BookingSheet: View {
                 }
                 Section("Client") {
                     Text(b.name)
-                    if let e = b.email, !e.isEmpty, let url = URL(string: "mailto:\(e)") { Link(e, destination: url) }
-                    if let p = b.phone, !p.isEmpty, let url = URL(string: "tel:\(p.filter { $0.isNumber || $0 == "+" })") { Link(p, destination: url) }
+                    if let e = b.email, !e.isEmpty, let url = URL(string: "mailto:\(e)") { SwiftUI.Link(e, destination: url) }
+                    if let p = b.phone, !p.isEmpty, let url = URL(string: "tel:\(p.filter { $0.isNumber || $0 == "+" })") { SwiftUI.Link(p, destination: url) }
                     if let d = b.department, !d.isEmpty { Text(d).foregroundColor(Palette.textDim) }
                 }
                 if let n = b.notes, !n.isEmpty {
