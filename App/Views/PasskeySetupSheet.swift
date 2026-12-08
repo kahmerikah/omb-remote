@@ -22,8 +22,8 @@ struct PasskeySetupSheet: View {
                 .fixedSize(horizontal: false, vertical: true)
 
             Text(done
-                 ? "Next time a session ends, $ØMB signs you back in with one glance."
-                 : "$ØMB makes a passkey in this iPhone's Secure Enclave for \(names). It never leaves the phone, and the servers only keep its public half.")
+                 ? "Next time a session ends, NODA signs you back in with one glance."
+                 : "NODA makes a passkey in this iPhone's Secure Enclave for \(names). It never leaves the phone, and the servers only keep its public half.")
                 .font(TypeScale.body).foregroundColor(Palette.textDim)
                 .fixedSize(horizontal: false, vertical: true)
 

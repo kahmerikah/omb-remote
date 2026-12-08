@@ -106,7 +106,7 @@ struct TodayScreen: View {
 
                 section("Recent activity") {
                     if recent.isEmpty {
-                        Text("Actions you and $ØMB take show up here, with an undo where possible.")
+                        Text("Actions you and NODA take show up here, with an undo where possible.")
                             .font(TypeScale.body).foregroundColor(Palette.faint)
                             .fixedSize(horizontal: false, vertical: true)
                     } else {

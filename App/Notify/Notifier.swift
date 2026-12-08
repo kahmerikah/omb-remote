@@ -64,7 +64,7 @@ final class Notifier: ObservableObject {
 
     // MARK: focus
 
-    /// A Focus Filter (Settings → Focus → $ØMB) or a focus block started here.
+    /// A Focus Filter (Settings → Focus → NODA) or a focus block started here.
     var focusActive: Bool {
         if UserDefaults.standard.bool(forKey: FocusKeys.filterHold) { return true }
         if let until = stored.focusUntil, until > Date() { return true }
@@ -104,14 +104,14 @@ final class Notifier: ObservableObject {
         let n = stored.heldThisFocus
         stored.heldThisFocus = 0
         save()
-        heldNote = n == 0 ? nil : "While you focused, $ØMB held \(n) item\(n == 1 ? "" : "s") for your next digest."
+        heldNote = n == 0 ? nil : "While you focused, NODA held \(n) item\(n == 1 ? "" : "s") for your next digest."
     }
 
     private func scheduleFocusEnd() async {
         guard let until = stored.focusUntil else { return }
         let c = UNMutableNotificationContent()
         c.title = "Focus block done"
-        c.body = stored.heldThisFocus > 0 ? "$ØMB held some items for your next digest." : "Nothing came up while you focused."
+        c.body = stored.heldThisFocus > 0 ? "NODA held some items for your next digest." : "Nothing came up while you focused."
         c.interruptionLevel = .passive
         c.threadIdentifier = "focus"
         let trigger = UNTimeIntervalNotificationTrigger(timeInterval: max(1, until.timeIntervalSinceNow), repeats: false)
@@ -203,7 +203,7 @@ final class Notifier: ObservableObject {
             }
         }
         if lines.isEmpty {
-            return slot == .evening ? "Nothing needs you tonight. Close the day in $ØMB." : "Nothing new. Your day is in $ØMB."
+            return slot == .evening ? "Nothing needs you tonight. Close the day in NODA." : "Nothing new. Your day is in NODA."
         }
         return lines.joined(separator: "\n")
     }

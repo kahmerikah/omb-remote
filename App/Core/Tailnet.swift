@@ -12,7 +12,7 @@ enum TailnetState: Equatable {
     case failed
 }
 
-/// Tailscale built into the app (TailscaleKit, userspace). Only $ØMB's own requests go through it:
+/// Tailscale built into the app (TailscaleKit, userspace). Only NODA's own requests go through it:
 /// it isn't a VPN, needs no Tailscale app, and doesn't touch the rest of the iPhone.
 /// No auth key is built in. You sign in to Tailscale once and the node's identity is kept in
 /// Application Support, out of iCloud and backups, readable only after the first unlock.

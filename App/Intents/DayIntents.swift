@@ -2,17 +2,17 @@ import AppIntents
 import Foundation
 import TrustKit
 
-/// "Hey Siri, add to $ØMB": captures without opening the app. Dates and lengths are read the same way
+/// "Hey Siri, add to NODA": captures without opening the app. Dates and lengths are read the same way
 /// as in Quick capture ("dentist next Tuesday 3pm", "fix sink Saturday 2 hours").
 struct AddToPlanIntent: AppIntent {
-    static var title: LocalizedStringResource = "Add to $ØMB"
+    static var title: LocalizedStringResource = "Add to NODA"
     static var description: IntentDescription? = IntentDescription(
         "Captures a task or note. Dates, times and lengths in the text are picked up.")
 
     @Parameter(title: "What", requestValueDialog: "What should I add?")
     var text: String
 
-    static var parameterSummary: some ParameterSummary { Summary("Add \(\.$text) to $ØMB") }
+    static var parameterSummary: some ParameterSummary { Summary("Add \(\.$text) to NODA") }
 
     func perform() async throws -> some IntentResult & ProvidesDialog {
         let reply: String = await MainActor.run {
@@ -63,17 +63,17 @@ struct WhatsMyDayIntent: AppIntent {
 struct SafeToSpendIntent: AppIntent {
     static var title: LocalizedStringResource = "Safe to spend?"
     static var description: IntentDescription? = IntentDescription(
-        "Tells you how much is safe to spend once Money is set up in $ØMB.")
+        "Tells you how much is safe to spend once Money is set up in NODA.")
 
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        .result(dialog: "Money isn't set up in $ØMB yet, so I can't say what's safe to spend. I won't guess.")
+        .result(dialog: "Money isn't set up in NODA yet, so I can't say what's safe to spend. I won't guess.")
     }
 }
 
 /// Opens Quick capture. Good for the Action button or a Control Center shortcut.
 struct QuickCaptureIntent: AppIntent {
     static var title: LocalizedStringResource = "Quick capture"
-    static var description: IntentDescription? = IntentDescription("Opens $ØMB ready to type, talk, photograph or scan.")
+    static var description: IntentDescription? = IntentDescription("Opens NODA ready to type, talk, photograph or scan.")
     static var openAppWhenRun = true
 
     func perform() async throws -> some IntentResult {

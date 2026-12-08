@@ -32,7 +32,7 @@ targets:
     info:
       path: App/Info.plist
       properties:
-        CFBundleDisplayName: "$ØMB"
+        CFBundleDisplayName: "NODA"
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         UILaunchScreen: {}
@@ -40,12 +40,12 @@ targets:
         UIRequiresFullScreen: true
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
-        NSFaceIDUsageDescription: "$ØMB uses Face ID to unlock your Home and Vault controls."
-        NSMicrophoneUsageDescription: "$ØMB listens only after you tap Talk in Quick capture, to turn a voice note into text."
+        NSFaceIDUsageDescription: "NODA uses Face ID to unlock your Home and Vault controls."
+        NSMicrophoneUsageDescription: "NODA listens only after you tap Talk in Quick capture, to turn a voice note into text."
         NSSpeechRecognitionUsageDescription: "Voice notes are transcribed on this iPhone. Nothing you say is sent to a server."
-        NSCameraUsageDescription: "$ØMB uses the camera to scan documents and receipts you choose to capture."
-        NSPhotoLibraryUsageDescription: "$ØMB adds photos you pick to a capture."
-        NSCalendarsFullAccessUsageDescription: "$ØMB reads today's events to build your morning brief. It never changes your calendar without asking."
+        NSCameraUsageDescription: "NODA uses the camera to scan documents and receipts you choose to capture."
+        NSPhotoLibraryUsageDescription: "NODA adds photos you pick to a capture."
+        NSCalendarsFullAccessUsageDescription: "NODA reads today's events to build your morning brief. It never changes your calendar without asking."
         # Plain http is allowed only for *.ts.net (tailnet traffic is already WireGuard-encrypted).
         # The app also refuses http for any host outside the tailnet. Everything else must be https.
         NSAppTransportSecurity:
@@ -80,7 +80,7 @@ targets:
     info:
       path: Widgets/Info.plist
       properties:
-        CFBundleDisplayName: "$ØMB"
+        CFBundleDisplayName: "NODA"
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         NSExtension:

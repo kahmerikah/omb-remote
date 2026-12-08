@@ -8,7 +8,7 @@ import TrustKit
 enum Exporter {
     struct Bundle: Encodable {
         let exportedAt: Date
-        let app = "$ØMB Remote"
+        let app = "NODA"
         let activity: TrustState
         let notificationSettings: NotifySettings
         let pendingDigestItems: [NotifyItem]

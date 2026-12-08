@@ -31,7 +31,7 @@ final class Dictation: ObservableObject {
         guard await AVAudioApplication.requestRecordPermission() else { problem = "Allow the microphone in iOS Settings to dictate."; return }
         guard let recognizer, recognizer.isAvailable else { problem = "Dictation isn't available right now."; return }
         guard recognizer.supportsOnDeviceRecognition else {
-            problem = "This iPhone can't transcribe on device, so $ØMB won't send your voice anywhere. Type instead."
+            problem = "This iPhone can't transcribe on device, so NODA won't send your voice anywhere. Type instead."
             return
         }
         do {

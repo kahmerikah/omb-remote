@@ -253,7 +253,7 @@ struct ActionModesView: View {
                     }
                 }
             } footer: {
-                Text("Automatic: low stakes and easy to undo. Ask first: you approve with one tap. Remind only: $ØMB gives you a checklist or draft and you act. Sending, paying, moving money, cancelling, deleting, calls, sharing and booking are always Ask first or stricter.")
+                Text("Automatic: low stakes and easy to undo. Ask first: you approve with one tap. Remind only: NODA gives you a checklist or draft and you act. Sending, paying, moving money, cancelling, deleting, calls, sharing and booking are always Ask first or stricter.")
             }
         }
         .scrollContentBackground(.hidden)

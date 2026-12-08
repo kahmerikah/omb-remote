@@ -2,7 +2,7 @@ import EventKit
 import Foundation
 
 /// Today's events from the calendars on this iPhone (iCloud, Google, Exchange, whatever iOS has). Read-only:
-/// $ØMB never writes to your calendar without a proposal you approve (Phase 3).
+/// NODA never writes to your calendar without a proposal you approve (Phase 3).
 @MainActor
 final class CalendarReader: ObservableObject {
     struct Event: Identifiable, Hashable {

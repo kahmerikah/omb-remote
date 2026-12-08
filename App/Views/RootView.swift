@@ -222,7 +222,7 @@ struct PrivacyCover: View {
     var body: some View {
         ZStack {
             Palette.shell.ignoresSafeArea()
-            Text("$ØMB").font(.system(.largeTitle, weight: .bold)).foregroundColor(Palette.accent)
+            Text("NODA").font(.system(.largeTitle, weight: .bold)).foregroundColor(Palette.accent)
         }
     }
 }
@@ -235,7 +235,7 @@ struct LockScreen: View {
             Palette.shell.ignoresSafeArea()
             VStack(spacing: Space.l) {
                 Spacer()
-                Text("$ØMB").font(.system(.largeTitle, weight: .bold)).foregroundColor(Palette.accent)
+                Text("NODA").font(.system(.largeTitle, weight: .bold)).foregroundColor(Palette.accent)
                 Text(lock.failed ? "Face ID didn't match. Try again or use your passcode." : "Locked")
                     .font(TypeScale.body).foregroundColor(Palette.textDim).multilineTextAlignment(.center)
                 Spacer()

@@ -1,6 +1,6 @@
-# $ØMB Remote
+# NODA
 
-An iPhone remote for your $ØMB **Home** hub (the Vault backend running on your PC) and your cloud **Vault**,
+NODA (formerly $ØMB Remote) is a pocket PDA and remote for your $ØMB **Home** hub (the Vault backend running on your PC) and your cloud **Vault**,
 reached over your Tailscale network. Laid out like a PDA / universal remote: a status LCD on top, the screen in
 the middle, and hardware-style keys under your thumb.
 
@@ -19,9 +19,9 @@ the middle, and hardware-style keys under your thumb.
 1. Push to `main`. GitHub Actions scans for secrets, runs the TrustKit tests, builds an unsigned `OMBRemote.ipa`
    (and `OMBRemote-widgets.ipa`, the same app plus widgets), and attaches both to the **latest** release.
 2. Install it with Sling, the same way as PhotoSift.
-3. Open $ØMB and tap **Connect to Tailscale**. Sign in with the account your servers use; the iPhone joins your
+3. Open NODA and tap **Connect to Tailscale**. Sign in with the account your servers use; the iPhone joins your
    tailnet as `omb-remote`. You don't need the Tailscale app. On your PC, open $ØMB Home and choose **Pair $ØMB Remote**, then scan the QR
-   code with the iPhone camera. $ØMB opens, shows both servers, and fills them in when you tap "Use these servers".
+   code with the iPhone camera. NODA opens, shows both servers, and fills them in when you tap "Use these servers".
 4. Sign in to Home. "Also sign in to Vault" reuses the same login for Vault.
 
 ### Addresses come from $ØMB Home
@@ -50,7 +50,7 @@ Everything the app does goes through one gate (`Packages/TrustKit`, unit-tested 
   where possible. Settings → Activity log (Face ID), backed up to the Home hub (`/api/v1/pda`).
 - **Calm notifications.** Safety and time-critical items interrupt; everything else waits for the morning brief,
   optional midday check or evening wrap-up. The wrap-up lists automations that failed or went stale.
-- **Focus shield and off-hours guard.** A focus block or an iOS Focus with the $ØMB filter holds non-urgent items;
+- **Focus shield and off-hours guard.** A focus block or an iOS Focus with the NODA filter holds non-urgent items;
   work items wait for the morning outside work hours.
 - **Export.** Settings → Export your data: everything as JSON, CSVs, and the agenda as ICS.
 
@@ -58,7 +58,7 @@ Everything the app does goes through one gate (`Packages/TrustKit`, unit-tested 
 
 - **Quick capture.** The + key (or the widget, `ombremote://capture`, or Siri) opens one sheet: type, talk, pick a
   photo or scan a document. Dates, times and lengths are read on the phone ("dentist next Tue 3pm", "fix sink
-  Saturday 2 hours"). Voice is transcribed on device only; if the iPhone can't, $ØMB says so instead of uploading.
+  Saturday 2 hours"). Voice is transcribed on device only; if the iPhone can't, NODA says so instead of uploading.
   Text in photos and scans is recognized and kept with the item. **Brain dump** takes one line per item; sort them
   later with one tap each (Today, Task, Idea, Note, Let go).
 - **Morning brief.** Today shows your calendar (read-only), hub events and dated captures in time order, what to
@@ -68,9 +68,9 @@ Everything the app does goes through one gate (`Packages/TrustKit`, unit-tested 
   nothing moves unless you choose), three good things, and the first task for tomorrow, which leads the next brief.
 - **Fresh start.** After 3+ days away, overdue items are parked (not deleted) so Today shows only today. Mondays
   and the 1st of the month get a lighter fresh-start note.
-- **Siri and Shortcuts.** "Add to $ØMB", "What's my day in $ØMB", "Quick capture in $ØMB" and "Is it safe to
-  spend in $ØMB" (says Money isn't set up yet). To capture from the Share Sheet, make a Shortcut with
-  **Add to $ØMB**, set it to receive text and URLs, and turn on **Show in Share Sheet**.
+- **Siri and Shortcuts.** "Add to NODA", "What's my day in NODA", "Quick capture in NODA" and "Is it safe to
+  spend in NODA" (says Money isn't set up yet). To capture from the Share Sheet, make a Shortcut with
+  **Add to NODA**, set it to receive text and URLs, and turn on **Show in Share Sheet**.
 - **Widgets.** `OMBRemote-widgets.ipa` adds a Home Screen and Lock Screen launcher for Quick capture. It shows no
   personal data, so it needs no App Group. Use `OMBRemote.ipa` if your signer can't sign app extensions. A widget
   that shows your day, and a real Share extension, need a shared App Group, which free sideload signing usually
@@ -93,9 +93,9 @@ with the server's host name, so a signature can't be replayed or used against an
 ## How it connects
 
 - **Tailscale is built in.** The app embeds [TailscaleKit](https://github.com/tailscale/libtailscale) (Tailscale's
-  userspace library, BSD-3-Clause), built from source by CI at a pinned commit. Only $ØMB's own requests to
+  userspace library, BSD-3-Clause), built from source by CI at a pinned commit. Only NODA's own requests to
   `*.ts.net` and `100.64.0.0/10` addresses go through it. It isn't a VPN, needs no paid Apple account, and doesn't
-  touch the rest of the iPhone. If you also run the Tailscale app, that's fine; $ØMB still uses its own connection.
+  touch the rest of the iPhone. If you also run the Tailscale app, that's fine; NODA still uses its own connection.
 - **No Tailscale key in the app.** You sign in once in an in-app browser on Tailscale's own page. The node's
   identity is kept in Application Support, out of iCloud and backups, readable only after the first unlock. Log
   upload to Tailscale is turned off. Settings → Tailscale → "Disconnect this iPhone" deletes it; remove

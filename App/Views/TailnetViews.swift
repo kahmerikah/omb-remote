@@ -40,12 +40,12 @@ struct TailnetCard: View {
 
     private var detail: String {
         switch tailnet.state {
-        case .off: return "$ØMB has Tailscale built in, so you don't need the Tailscale app. Sign in once with the account your servers use."
+        case .off: return "NODA has Tailscale built in, so you don't need the Tailscale app. Sign in once with the account your servers use."
         case .failed: return "Tailscale couldn't start. Try again."
         case .starting: return "This takes a few seconds."
         case .needsLogin: return "Sign in with the account your servers use. This iPhone shows up in your tailnet as \"\(TailnetNode.hostName)\"."
-        case .needsApproval: return "Your tailnet asks an admin to approve new devices. Approve \"\(TailnetNode.hostName)\" in the Tailscale admin console and $ØMB connects on its own."
-        case .running: return "Only $ØMB's own traffic uses it. It isn't a VPN."
+        case .needsApproval: return "Your tailnet asks an admin to approve new devices. Approve \"\(TailnetNode.hostName)\" in the Tailscale admin console and NODA connects on its own."
+        case .running: return "Only NODA's own traffic uses it. It isn't a VPN."
         }
     }
 

@@ -122,5 +122,5 @@ jobs:
         run: |
           gh release delete latest --yes --cleanup-tag || true
           gh release create latest OMBRemote.ipa OMBRemote-widgets.ipa \
-            --title "\$ØMB Remote (latest build)" \
+            --title "NODA (latest build)" \
             --notes "Built from ${GITHUB_SHA::7}. Install OMBRemote.ipa with Sling. OMBRemote-widgets.ipa adds Home and Lock Screen widgets if your signer supports app extensions."

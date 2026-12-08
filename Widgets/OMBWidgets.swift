@@ -38,7 +38,7 @@ struct CaptureWidgetView: View {
                 Image(systemName: "plus").font(.system(size: 22, weight: .semibold))
             }
             .widgetURL(W.capture)
-            .accessibilityLabel("Capture in $ØMB")
+            .accessibilityLabel("Capture in NODA")
         case .accessoryRectangular:
             VStack(alignment: .leading, spacing: 2) {
                 Label("Capture", systemImage: "plus.circle").font(.headline)
@@ -47,11 +47,11 @@ struct CaptureWidgetView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .widgetURL(W.capture)
         case .accessoryInline:
-            Label("Capture in $ØMB", systemImage: "plus.circle").widgetURL(W.capture)
+            Label("Capture in NODA", systemImage: "plus.circle").widgetURL(W.capture)
         default:
             // A small widget has one tap target, so the whole tile opens Quick capture.
             VStack(alignment: .leading, spacing: 6) {
-                Text("$ØMB").font(.system(size: 13, weight: .bold)).foregroundColor(W.accent)
+                Text("NODA").font(.system(size: 13, weight: .bold)).foregroundColor(W.accent)
                 Spacer(minLength: 0)
                 Image(systemName: "plus.circle.fill").font(.system(size: 34)).foregroundColor(W.accent)
                 Text("Capture").font(.system(size: 17, weight: .semibold)).foregroundColor(W.text)

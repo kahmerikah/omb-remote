@@ -27,7 +27,7 @@ struct SettingsView: View {
                         Label("Export your data", systemImage: Icon.export)
                     }
                 } header: { Text("Assistant") } footer: {
-                    Text("Everything $ØMB does or proposes is logged here, with why and what it used. Sending, paying, cancelling and deleting always ask you first.")
+                    Text("Everything NODA does or proposes is logged here, with why and what it used. Sending, paying, cancelling and deleting always ask you first.")
                 }
 
                 TailnetSection()
@@ -62,7 +62,7 @@ struct SettingsView: View {
                         model.home.clear(); model.vault.clear(); Haptics.success()
                     }
                 } footer: {
-                    Text("The last Home and Vault data is kept on this iPhone, encrypted while it's locked and left out of iCloud backups, so the remote opens instantly. Passwords are never saved by $ØMB.")
+                    Text("The last Home and Vault data is kept on this iPhone, encrypted while it's locked and left out of iCloud backups, so the remote opens instantly. Passwords are never saved by NODA.")
                 }
             }
             .scrollContentBackground(.hidden)
@@ -94,7 +94,7 @@ private struct TailnetSection: View {
                     .confirmationDialog("Disconnect from your tailnet?", isPresented: $confirmForget, titleVisibility: .visible) {
                         Button("Disconnect", role: .destructive) { Task { await tailnet.forget() } }
                     } message: {
-                        Text("$ØMB deletes its Tailscale sign-in from this iPhone. Remove \"\(TailnetNode.hostName)\" in the Tailscale admin console too.")
+                        Text("NODA deletes its Tailscale sign-in from this iPhone. Remove \"\(TailnetNode.hostName)\" in the Tailscale admin console too.")
                     }
             } else {
                 Button("Connect to Tailscale") { tailnet.connect() }
@@ -102,7 +102,7 @@ private struct TailnetSection: View {
         } header: {
             Label("Tailscale", systemImage: Icon.tailnet)
         } footer: {
-            Text("Tailscale is built into $ØMB for its own traffic only. It isn't a VPN, and you don't need the Tailscale app. The sign-in stays on this iPhone, out of iCloud and backups.")
+            Text("Tailscale is built into NODA for its own traffic only. It isn't a VPN, and you don't need the Tailscale app. The sign-in stays on this iPhone, out of iCloud and backups.")
         }
         .sheet(item: $loginURL) { SafariView(url: $0).ignoresSafeArea() }
     }

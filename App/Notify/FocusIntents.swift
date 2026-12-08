@@ -1,13 +1,13 @@
 import AppIntents
 import Foundation
 
-/// Settings → Focus → (a Focus) → Focus Filters → $ØMB. When that Focus turns on, $ØMB holds everything
+/// Settings → Focus → (a Focus) → Focus Filters → NODA. When that Focus turns on, NODA holds everything
 /// non-urgent for the next digest; safety and time-critical alerts still come through.
 /// iOS doesn't let apps turn a Focus on themselves, so this is how the Focus shield follows yours.
 struct OMBFocusFilter: SetFocusFilterIntent {
-    static var title: LocalizedStringResource = "Hold $ØMB notifications"
+    static var title: LocalizedStringResource = "Hold NODA notifications"
     static var description: IntentDescription? = IntentDescription(
-        "Holds non-urgent $ØMB notifications for the next digest while this Focus is on.")
+        "Holds non-urgent NODA notifications for the next digest while this Focus is on.")
 
     /// Off by default, so when the Focus ends (and iOS resets the filter) holding stops.
     @Parameter(title: "Hold non-urgent notifications", default: false)
@@ -24,11 +24,11 @@ struct OMBFocusFilter: SetFocusFilterIntent {
     }
 }
 
-/// For Shortcuts automations: start a $ØMB focus block (for example when a calendar focus block begins).
+/// For Shortcuts automations: start a NODA focus block (for example when a calendar focus block begins).
 struct StartFocusBlockIntent: AppIntent {
     static var title: LocalizedStringResource = "Start a focus block"
     static var description: IntentDescription? = IntentDescription(
-        "Holds non-urgent $ØMB notifications for the given number of minutes.")
+        "Holds non-urgent NODA notifications for the given number of minutes.")
 
     @Parameter(title: "Minutes", default: 50, inclusiveRange: (5, 240))
     var minutes: Int

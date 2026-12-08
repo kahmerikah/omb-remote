@@ -46,7 +46,7 @@ struct NotificationSettingsView: View {
                     }
                 }
             } header: { Text("Focus shield") } footer: {
-                Text("During a focus block, or an iOS Focus with the $ØMB filter on (Settings → Focus → choose a Focus → Focus Filters → $ØMB), non-urgent items are held for the next digest and counted. Shortcuts can start a block too.")
+                Text("During a focus block, or an iOS Focus with the NODA filter on (Settings → Focus → choose a Focus → Focus Filters → NODA), non-urgent items are held for the next digest and counted. Shortcuts can start a block too.")
             }
 
             Section {
@@ -70,7 +70,7 @@ struct NotificationSettingsView: View {
                     }
                 }
             } header: { Text("Automations") } footer: {
-                Text("Last run and result for everything $ØMB does on its own.")
+                Text("Last run and result for everything NODA does on its own.")
             }
         }
         .scrollContentBackground(.hidden)
@@ -84,7 +84,7 @@ struct NotificationSettingsView: View {
         if let until = n.stored.focusUntil {
             return "Focus block until \(until.formatted(date: .omitted, time: .shortened)). \(n.stored.heldThisFocus) held so far."
         }
-        return "Your iOS Focus is holding $ØMB notifications. \(n.stored.heldThisFocus) held so far."
+        return "Your iOS Focus is holding NODA notifications. \(n.stored.heldThisFocus) held so far."
     }
 
     private func binding<V>(_ kp: WritableKeyPath<NotifySettings, V>) -> Binding<V> {

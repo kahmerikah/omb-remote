@@ -23,7 +23,7 @@ enum APIError: Error, Equatable {
         switch self {
         case .notConfigured: return "Add the server address in Settings."
         case .insecureURL: return "Plain http is only allowed for tailnet addresses. Use https or a .ts.net name."
-        case .offTailnet: return "$ØMB isn't connected to your tailnet yet. Connect to Tailscale, then try again."
+        case .offTailnet: return "NODA isn't connected to your tailnet yet. Connect to Tailscale, then try again."
         case .unreachable: return "Can't reach the server. Check that it's running and on your tailnet."
         case .timedOut: return "The server took too long to answer."
         case .badCredentials: return "That username or password didn't work."
