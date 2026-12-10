@@ -205,6 +205,21 @@ final class HomeStore: ObservableObject {
         }
     }
 
+    /// A device's name lives on the hub, so every screen sees it. An empty name goes back to the one the hub found.
+    func rename(_ device: Device, to name: String) async -> Bool {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard name != device.name else { return true }
+        do {
+            let renamed: Device = try await link.client.patch("smarthome/devices/\(device.id)", ["name": name])
+            update(device.id) { $0.name = renamed.name }
+            persist()
+            return true
+        } catch {
+            link.fail(error)
+            return false
+        }
+    }
+
     // Shopping list: optimistic, rolled back on failure. Each change can be undone.
 
     func addItem(_ name: String) async -> Bool {

@@ -1,11 +1,12 @@
 # NODA
 
-NODA (formerly $ØMB Remote) is a pocket PDA and remote for your $ØMB **Home** hub (the Vault backend running on your PC) and your cloud **Vault**,
+NODA (formerly $ØMB Remote) is the phone side of Noda, your home assistant, and the way into your $ØMB **Home** hub (the Vault backend running on your PC) and your cloud **Vault**,
 reached over your Tailscale network. Laid out like a PDA / universal remote: a status LCD on top, the screen in
-the middle, and hardware-style keys under your thumb.
+the middle, and one row of keys under your thumb. Home and Vault keep their screens on a strip at the top.
 
 | Key | Screen |
 | --- | --- |
+| **Noda** | Talk to Noda, approve what it asks for, and open the pictures and files it makes |
 | **Home** → Devices | Lights on/off, TVs (power, opens the remote), other things on the network |
 | **Home** → Remote | D-pad, OK, back, home, play, volume, mute for Roku and Sony BRAVIA |
 | **Home** → List | The shared shopping list |

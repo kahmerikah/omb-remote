@@ -80,8 +80,8 @@ actor APIClient {
     init(target: Target) {
         self.target = target
         let config = URLSessionConfiguration.ephemeral        // no on-disk cache or cookies
-        config.timeoutIntervalForRequest = 10
-        config.timeoutIntervalForResource = 30
+        config.timeoutIntervalForRequest = 180     // each request sets its own, shorter limit (see raw)
+        config.timeoutIntervalForResource = 240
         config.waitsForConnectivity = false
         config.httpAdditionalHeaders = ["Accept": "application/json", "User-Agent": "OMBRemote/1.0"]
         session = URLSession(configuration: config)
@@ -201,8 +201,19 @@ actor APIClient {
         try await authed(path, method: "GET", body: nil)
     }
 
-    func post<T: Decodable>(_ path: String, _ body: [String: Any]? = nil) async throws -> T {
-        try await authed(path, method: "POST", body: body)
+    func post<T: Decodable>(_ path: String, _ body: [String: Any]? = nil, timeout: TimeInterval = 10) async throws -> T {
+        try await authed(path, method: "POST", body: body, timeout: timeout)
+    }
+
+    /// A file or picture, as it is.
+    func data(_ path: String) async throws -> Data {
+        if accessToken == nil { try await refresh() }
+        do {
+            return try await raw(path, method: "GET", body: nil, bearer: accessToken, isLogin: false, timeout: 60)
+        } catch APIError.badCredentials {
+            try await refresh()
+            return try await raw(path, method: "GET", body: nil, bearer: accessToken, isLogin: false, timeout: 60)
+        }
     }
 
     func put<T: Decodable>(_ path: String, _ body: [String: Any]) async throws -> T {
@@ -217,19 +228,30 @@ actor APIClient {
         let _: Empty = try await authed(path, method: "DELETE", body: nil)
     }
 
-    private func authed<T: Decodable>(_ path: String, method: String, body: [String: Any]?) async throws -> T {
+    private func authed<T: Decodable>(_ path: String, method: String, body: [String: Any]?, timeout: TimeInterval = 10) async throws -> T {
         if accessToken == nil { try await refresh() }
         do {
-            return try await send(path, method: method, body: body, bearer: accessToken)
+            return try await send(path, method: method, body: body, bearer: accessToken, timeout: timeout)
         } catch APIError.badCredentials {
             // Access token expired (30 min on the backend). Refresh once and retry.
             try await refresh()
-            return try await send(path, method: method, body: body, bearer: accessToken)
+            return try await send(path, method: method, body: body, bearer: accessToken, timeout: timeout)
         }
     }
 
     private func send<T: Decodable>(_ path: String, method: String, body: [String: Any]?,
-                                    bearer: String?, isLogin: Bool = false) async throws -> T {
+                                    bearer: String?, isLogin: Bool = false, timeout: TimeInterval = 10) async throws -> T {
+        let data = try await raw(path, method: method, body: body, bearer: bearer, isLogin: isLogin, timeout: timeout)
+        if T.self == Empty.self { return Empty() as! T }
+        do {
+            return try Self.decoder.decode(Envelope<T>.self, from: data).data
+        } catch {
+            throw APIError.badResponse
+        }
+    }
+
+    private func raw(_ path: String, method: String, body: [String: Any]?, bearer: String?, isLogin: Bool,
+                     timeout: TimeInterval) async throws -> Data {
         guard let base else { throw APIError.notConfigured }
         // Tailnet servers go through the built-in Tailscale node; anything else is plain https.
         let viaTailnet = Tailnet.isTailnetHost(base.host ?? "")
@@ -244,6 +266,7 @@ actor APIClient {
         }
         var req = URLRequest(url: url)
         req.httpMethod = method
+        req.timeoutInterval = timeout
         if let bearer { req.setValue("Bearer \(bearer)", forHTTPHeaderField: "Authorization") }
         if let body {
             req.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -275,11 +298,6 @@ actor APIClient {
         case 404: throw isLogin ? APIError.unreachable : APIError.notFound
         default: throw APIError.server(code)
         }
-        if T.self == Empty.self { return Empty() as! T }
-        do {
-            return try Self.decoder.decode(Envelope<T>.self, from: data).data
-        } catch {
-            throw APIError.badResponse
-        }
+        return data
     }
 }

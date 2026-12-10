@@ -40,7 +40,7 @@ struct DevicesScreen: View {
                 } else {
                     if !store.lights.isEmpty {
                         group("Lights") {
-                            ForEach(store.lights) { d in LightRow(store: store, device: d) }
+                            ForEach(Array(store.lights.enumerated()), id: \.element.id) { i, d in LightRow(store: store, device: d).stagger(i) }
                         }
                     }
                     if !store.screens.isEmpty {
@@ -51,7 +51,7 @@ struct DevicesScreen: View {
                     if !store.others.isEmpty {
                         DisclosureGroup(isExpanded: $showNetwork) {
                             VStack(spacing: Space.s) {
-                                ForEach(store.others) { d in NetworkRow(device: d) }
+                                ForEach(store.others) { d in NetworkRow(store: store, device: d) }
                             }
                             .padding(.top, Space.s)
                         } label: {
@@ -93,6 +93,29 @@ struct CommandFeedback: ViewModifier {
     }
 }
 
+/// Press and hold a device to rename it.
+struct Renamable: ViewModifier {
+    @ObservedObject var store: HomeStore
+    let device: Device
+    @State private var asking = false
+    @State private var name = ""
+    @State private var failed = false
+
+    func body(content: Content) -> some View {
+        content
+            .contextMenu {
+                Button { name = device.name; asking = true } label: { Label("Rename", systemImage: "pencil") }
+            }
+            .accessibilityAction(named: "Rename") { name = device.name; asking = true }
+            .alert("Rename device", isPresented: $asking) {
+                TextField(device.name, text: $name)
+                Button("Save") { Task { failed = !(await store.rename(device, to: name)) } }
+                Button("Cancel", role: .cancel) {}
+            }
+            .alert("Couldn't save that name", isPresented: $failed) { Button("OK", role: .cancel) {} }
+    }
+}
+
 struct LightRow: View {
     @ObservedObject var store: HomeStore
     let device: Device
@@ -119,6 +142,7 @@ struct LightRow: View {
         }
         .row(highlighted: device.isOn)
         .modifier(CommandFeedback(pending: pending, failed: failed, shake: shake))
+        .modifier(Renamable(store: store, device: device))
     }
 
     private func send(_ on: Bool) {
@@ -184,10 +208,12 @@ struct ScreenRow: View {
         }
         .row(highlighted: device.isOn)
         .modifier(CommandFeedback(pending: pending, failed: failed, shake: shake))
+        .modifier(Renamable(store: store, device: device))
     }
 }
 
 struct NetworkRow: View {
+    @ObservedObject var store: HomeStore
     let device: Device
     var body: some View {
         HStack(spacing: Space.m) {
@@ -200,6 +226,7 @@ struct NetworkRow: View {
         .row()
         .accessibilityElement(children: .combine)
         .accessibilityValue(device.online ? "Online" : "Offline")
+        .modifier(Renamable(store: store, device: device))
     }
 }
 
@@ -474,7 +501,7 @@ struct AgendaScreen: View {
                         Text(dayTitle(group.day)).font(TypeScale.caption).foregroundColor(Palette.faint)
                         ForEach(group.events) { e in
                             HStack(alignment: .firstTextBaseline, spacing: Space.m) {
-                                Text(e.date?.formatted(date: .omitted, time: .shortened) ?? "")
+                                Text(e.allDay == true ? "All day" : e.date?.formatted(date: .omitted, time: .shortened) ?? "")
                                     .font(TypeScale.body).monospacedDigit().foregroundColor(Palette.accent)
                                     .frame(width: 72, alignment: .leading)
                                 VStack(alignment: .leading, spacing: 2) {

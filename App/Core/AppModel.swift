@@ -66,6 +66,7 @@ final class AppModel: ObservableObject {
     let vaultLink = Link(target: .vault)
     let home: HomeStore
     let bookings: BookingStore
+    let noda: NodaStore
     let vault: VaultStore
     let tailnet = Tailnet()
     let lock = AppLock()
@@ -100,6 +101,7 @@ final class AppModel: ObservableObject {
     init() {
         home = HomeStore(link: homeLink, actions: actions)
         bookings = BookingStore(link: homeLink, actions: actions)
+        noda = NodaStore(link: homeLink, actions: actions)
         vault = VaultStore(link: vaultLink, homeLink: homeLink, actions: actions)
         target = Target(rawValue: UserDefaults.standard.string(forKey: "ui.target") ?? "") ?? .home
         // Re-render the device frame when either connection changes (sign-in, address, status).
@@ -357,7 +359,7 @@ final class AppModel: ObservableObject {
         await l.client.signOut()
         l.signedIn = false
         l.phase = .idle
-        if t == .home { home.clear(); bookings.clear() } else { vault.clear() }
+        if t == .home { home.clear(); bookings.clear(); noda.clear() } else { vault.clear() }
     }
 
     func setAddress(_ t: Target, _ value: String) async {
@@ -377,6 +379,7 @@ final class AppModel: ObservableObject {
     /// Called for ombremote:// links. Nothing changes until you confirm (RootView shows the dialog).
     func open(_ url: URL) {
         if url.host == "capture" { showCapture = true; return }
+        if url.host == "noda" { requestedTab = .noda; return }
         if url.host == "today" { requestedTab = .today; return }
         guard let req = PairRequest(url: url) else { return }
         pendingPair = req

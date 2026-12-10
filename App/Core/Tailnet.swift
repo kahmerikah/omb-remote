@@ -98,8 +98,8 @@ actor TailnetNode {
         if let session { return session }
         guard let node else { throw APIError.offTailnet }
         let config = URLSessionConfiguration.ephemeral        // no on-disk cache or cookies
-        config.timeoutIntervalForRequest = 10
-        config.timeoutIntervalForResource = 30
+        config.timeoutIntervalForRequest = 180     // APIClient sets a shorter limit on each request
+        config.timeoutIntervalForResource = 240
         config.waitsForConnectivity = false
         config.httpAdditionalHeaders = ["Accept": "application/json", "User-Agent": "OMBRemote/1.0"]
         let lb = try await config.proxyVia(node)

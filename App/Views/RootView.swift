@@ -1,7 +1,8 @@
 import SwiftUI
 import TrustKit
 
-/// The device: an LCD status strip, the screen, and a deck of hardware keys under your thumb.
+/// The device: a status strip, the screen, and one row of keys under your thumb. Noda is the front;
+/// Home and Vault are the doors into the two servers, with their screens along the top of the glass.
 struct RootView: View {
     @EnvironmentObject private var model: AppModel
     @EnvironmentObject private var lock: AppLock
@@ -9,22 +10,26 @@ struct RootView: View {
     @SceneStorage("ui.homeMode") private var homeMode = HomeMode.devices.rawValue
     @SceneStorage("ui.vaultMode") private var vaultMode = VaultMode.status.rawValue
     @SceneStorage("ui.remoteDevice") private var remoteDeviceID = ""
-    @SceneStorage("ui.tab") private var tabRaw = AppTab.today.rawValue
+    @SceneStorage("ui.section") private var tabRaw = AppTab.noda.rawValue
     @State private var showSettings = false
 
     var body: some View {
         ZStack {
             Palette.shell.ignoresSafeArea()
             VStack(spacing: Space.m) {
-                LCDStrip(link: model.activeLink)
+                HStack(spacing: Space.s) {
+                    LCDStrip(link: shownLink)
+                    Button { Haptics.tap(); showSettings = true } label: {
+                        Image(systemName: Icon.settings).font(.system(.body, weight: .medium))
+                            .foregroundColor(Palette.textDim).frame(width: 48, height: 48).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain).accessibilityLabel("Settings")
+                }
                     .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                     .sheet(isPresented: $model.showPasskeySetup) { PasskeySetupSheet() }
                 ScreenFrame { screen }
                 UndoToast(actions: model.actions)
-                KeyDeck(homeMode: modeBinding($homeMode, fallback: HomeMode.devices),
-                        vaultMode: modeBinding($vaultMode, fallback: VaultMode.status),
-                        tab: modeBinding($tabRaw, fallback: AppTab.today),
-                        showSettings: $showSettings)
+                KeyDeck(noda: model.noda, tab: modeBinding($tabRaw, fallback: AppTab.noda))
                     .dynamicTypeSize(...DynamicTypeSize.accessibility1)
             }
             .padding(.horizontal, Space.m)
@@ -70,13 +75,38 @@ struct RootView: View {
         return lines.joined(separator: "\n")
     }
 
+    private var tab: AppTab { AppTab(rawValue: tabRaw) ?? .noda }
+    /// Noda lives on the Home hub.
+    private var shownLink: Link { tab == .noda ? model.homeLink : model.activeLink }
+
     @ViewBuilder private var screen: some View {
-        let link = model.activeLink
-        if AppTab(rawValue: tabRaw) == .today {
+        let link = shownLink
+        if tab == .today {
             TodayScreen(actions: model.actions, captures: model.captures, calendar: model.calendar)
         } else if !link.isConfigured || !link.signedIn {
-            SignInScreen(link: link)
+            SignInScreen(link: link).id(link.target)
+        } else if tab == .noda {
+            NodaScreen(store: model.noda)
         } else {
+            VStack(spacing: Space.m) {
+                strip
+                serverScreen
+            }
+        }
+    }
+
+    @ViewBuilder private var strip: some View {
+        switch model.target {
+        case .home:
+            SectionStrip(selection: modeBinding($homeMode, fallback: HomeMode.devices), title: \.title, icon: \.icon)
+        case .vault:
+            SectionStrip(selection: modeBinding($vaultMode, fallback: VaultMode.status), title: \.title, icon: \.icon,
+                         count: { $0 == .inbox ? model.vault.unread : 0 })
+        }
+    }
+
+    @ViewBuilder private var serverScreen: some View {
+        Group {
             switch model.target {
             case .home:
                 switch HomeMode(rawValue: homeMode) ?? .devices {

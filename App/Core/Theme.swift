@@ -4,21 +4,22 @@ import UIKit
 // $ØMB design system. Every color, size, radius and icon in the app comes from here.
 // Palette matches the Vault web console (oxblood / brick / sand / gold).
 
+// Built in OKLCH, so equal steps in lightness look equal. Depth is a lighter surface, never a shadow.
 enum Palette {
-    static let shell    = Color(hex: 0x120605)   // device body
-    static let screen   = Color(hex: 0x1d0807)   // the "glass"
-    static let panel    = Color(hex: 0x2a0b09)   // rows and cards on the glass
-    static let key      = Color(hex: 0x33100c)   // hardware keys
-    static let keyDown  = Color(hex: 0x240a08)
-    static let lcd      = Color(hex: 0x0b0302)
-    static let line     = Color(hex: 0xe3866b).opacity(0.18)
-    static let accent   = Color(hex: 0xe0614a)   // one accent: action + selection
-    static let gold     = Color(hex: 0xe2b04a)   // pending / attention
-    static let ok       = Color(hex: 0x9cbf7f)
-    static let danger   = Color(hex: 0xf06a56)
-    static let text     = Color(hex: 0xf1e2d1)
-    static let textDim  = Color(hex: 0xd2b296)
-    static let faint    = Color(hex: 0xa88672)   // secondary text, still >= 4.5:1
+    static let shell    = Color(l: 0.130, c: 0.016, h: 28)   // behind everything
+    static let lcd      = Color(l: 0.105, c: 0.012, h: 28)
+    static let screen   = Color(l: 0.172, c: 0.024, h: 28)   // the "glass"
+    static let panel    = Color(l: 0.214, c: 0.030, h: 28)   // fields on the glass
+    static let key      = Color(l: 0.256, c: 0.036, h: 28)   // keys, and a row you act on
+    static let keyDown  = Color(l: 0.193, c: 0.027, h: 28)
+    static let line     = Color(l: 0.720, c: 0.110, h: 36).opacity(0.18)   // see-through, so it sits on any surface
+    static let accent   = Color(l: 0.680, c: 0.165, h: 33)   // one accent: action + selection
+    static let gold     = Color(l: 0.800, c: 0.130, h: 82)   // pending / attention
+    static let ok       = Color(l: 0.770, c: 0.095, h: 130)
+    static let danger   = Color(l: 0.700, c: 0.175, h: 25)
+    static let text     = Color(l: 0.925, c: 0.028, h: 70)
+    static let textDim  = Color(l: 0.805, c: 0.050, h: 62)
+    static let faint    = Color(l: 0.680, c: 0.045, h: 52)   // secondary text, at least 4.5:1 on a key
 }
 
 enum Space {
@@ -37,8 +38,8 @@ enum Radius {
     static let row: CGFloat = inner(screen, padding: screenPad)       // 10
     static let rowPad: CGFloat = Space.s
     static let chip: CGFloat = inner(row, padding: rowPad - 2)        // 4
-    static let deckPad: CGFloat = 10
-    static let key: CGFloat = inner(screen, padding: deckPad)         // 12
+    static let deckPad: CGFloat = 8
+    static let key: CGFloat = inner(screen, padding: deckPad)         // 14
 
     static func inner(_ outer: CGFloat, padding: CGFloat) -> CGFloat { max(outer - padding, 2) }
 }
@@ -61,6 +62,7 @@ enum TypeScale {
 
 /// One place for every SF Symbol so weights and metaphors stay consistent.
 enum Icon {
+    static let noda = "bubble.left"
     static let home = "house"
     static let vault = "lock.shield"
     static let devices = "lightbulb.2"
@@ -113,6 +115,59 @@ extension Color {
                   blue: Double(hex & 0xff) / 255,
                   opacity: 1)
     }
+}
+
+extension Color {
+    /// OKLCH to sRGB (Ottosson's published matrices). l is 0...1, h in degrees.
+    init(l: Double, c: Double, h: Double) {
+        let a = c * cos(h * .pi / 180), b = c * sin(h * .pi / 180)
+        let x = pow(l + 0.3963377774 * a + 0.2158037573 * b, 3)
+        let y = pow(l - 0.1055613458 * a - 0.0638541728 * b, 3)
+        let z = pow(l - 0.0894841775 * a - 1.2914855480 * b, 3)
+        func gamma(_ v: Double) -> Double {
+            let u = min(max(v, 0), 1)
+            return u <= 0.0031308 ? 12.92 * u : 1.055 * pow(u, 1 / 2.4) - 0.055
+        }
+        let red: Double = 4.0767416621 * x - 3.3077115913 * y + 0.2309699292 * z
+        let green: Double = -1.2684380046 * x + 2.6097574011 * y - 0.3413193965 * z
+        let blue: Double = -0.0041960863 * x - 0.7034186147 * y + 1.7076147010 * z
+        self.init(.sRGB, red: gamma(red), green: gamma(green), blue: gamma(blue), opacity: 1)
+    }
+}
+
+// MARK: - Motion
+
+/// Quick, and it can always be interrupted. Things leave faster than they arrive, nothing bounces, and
+/// whatever you use fifty times a day (switching screens, remote keys) doesn't animate at all.
+enum Motion {
+    static let press = Animation.easeOut(duration: 0.1)
+    static let enter = Animation.easeOut(duration: 0.2)
+    static let exit = Animation.easeIn(duration: 0.12)
+}
+
+extension AnyTransition {
+    /// Grows out of where it came from, starting at 95%.
+    static func pop(_ anchor: UnitPoint) -> AnyTransition {
+        .asymmetric(insertion: .scale(scale: 0.95, anchor: anchor).combined(with: .opacity).animation(Motion.enter),
+                    removal: .opacity.animation(Motion.exit))
+    }
+}
+
+/// Rows arrive one after another, 50 ms apart, the first time they show.
+struct Stagger: ViewModifier {
+    let index: Int
+    @State private var shown = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    func body(content: Content) -> some View {
+        content
+            .opacity(shown || reduceMotion ? 1 : 0)
+            .offset(y: shown || reduceMotion ? 0 : 6)
+            .onAppear { withAnimation(Motion.enter.delay(Double(min(index, 6)) * 0.05)) { shown = true } }
+    }
+}
+
+extension View {
+    func stagger(_ index: Int) -> some View { modifier(Stagger(index: index)) }
 }
 
 // MARK: - Shared pieces
@@ -173,13 +228,25 @@ struct ScreenHeadline: View {
     }
 }
 
-/// First load in flight. The LCD's scan bar already shows activity, so this is just a line of text.
+/// First load in flight: the shape of the rows that are coming. It holds still; the LCD's scan bar shows activity.
 struct SkeletonRows: View {
     var count = 4
     var body: some View {
-        Text("Loading…").font(TypeScale.body).foregroundColor(Palette.faint)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.vertical, Space.m)
+        VStack(spacing: 0) {
+            ForEach(0..<count, id: \.self) { i in
+                VStack(alignment: .leading, spacing: Space.s) {
+                    bar(i.isMultiple(of: 2) ? 170 : 130, 14)
+                    bar(84, 10)
+                }
+                .row()
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Loading")
+    }
+
+    private func bar(_ w: CGFloat, _ h: CGFloat) -> some View {
+        RoundedRectangle(cornerRadius: Radius.chip, style: .continuous).fill(Palette.panel).frame(width: w, height: h)
     }
 }
 
@@ -224,7 +291,7 @@ struct PrimaryButtonStyle: ButtonStyle {
         .background(RoundedRectangle(cornerRadius: Radius.row, style: .continuous)
             .fill(enabled ? Palette.accent : Palette.accent.opacity(0.35)))
         .scaleEffect(configuration.isPressed ? 0.98 : 1)
-        .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
+        .animation(Motion.press, value: configuration.isPressed)
     }
 }
 

@@ -1,48 +1,98 @@
 import SwiftUI
 import TrustKit
 
-/// The hardware keys under the screen: soft keys for the current server's screens,
-/// then the server rocker (Home / Vault) and the settings key.
+/// One row of keys: Noda, your day, the two servers, and capture. Each server's own screens are on
+/// the strip at the top of the glass, so there are never more than five choices down here.
 struct KeyDeck: View {
     @EnvironmentObject private var model: AppModel
-    @Binding var homeMode: HomeMode
-    @Binding var vaultMode: VaultMode
+    @ObservedObject var noda: NodaStore
     @Binding var tab: AppTab
-    @Binding var showSettings: Bool
 
     var body: some View {
-        VStack(spacing: Radius.deckPad) {
-            if tab == .life {
-            HStack(spacing: Space.s) {
-                switch model.target {
-                case .home:
-                    ForEach(HomeMode.allCases) { m in
-                        HardKey(icon: m.icon, label: m.title, lit: homeMode == m) { homeMode = m }
-                    }
-                case .vault:
-                    ForEach(VaultMode.allCases) { m in
-                        HardKey(icon: m.icon, label: m.title, lit: vaultMode == m,
-                                count: m == .inbox ? model.vault.unread : 0) { vaultMode = m }
-                    }
+        HStack(spacing: Space.s) {
+            HardKey(icon: Icon.noda, label: "Noda", lit: tab == .noda, count: noda.approvals.count) { tab = .noda }
+            HardKey(icon: Icon.today, label: "Today", lit: tab == .today,
+                    count: model.actions.proposals.filter { !$0.remindOnly }.count) { tab = .today }
+            ForEach(Target.allCases) { t in
+                ServerKey(target: t, link: model.link(t), lit: tab == .life && model.target == t) {
+                    model.target = t; tab = .life
                 }
             }
-            }
-            HStack(spacing: Space.s) {
-                TodayKey(selected: tab == .today, count: model.actions.proposals.filter { !$0.remindOnly }.count) { tab = .today }
-                ForEach(Target.allCases) { t in
-                    TargetKey(target: t, link: model.link(t), selected: tab == .life && model.target == t) {
-                        model.target = t; tab = .life
-                    }
-                }
-                HardKey(icon: Icon.add, label: nil, lit: false, square: true) { model.showCapture = true }
-                    .accessibilityLabel("Capture")
-                HardKey(icon: Icon.settings, label: nil, lit: false, square: true) { showSettings = true }
-                    .accessibilityLabel("Settings")
-            }
+            HardKey(icon: Icon.add, label: "Add") { model.showCapture = true }
+                .accessibilityLabel("Quick capture")
         }
         .padding(Radius.deckPad)
-        .background(RoundedRectangle(cornerRadius: Radius.screen, style: .continuous).fill(Palette.keyDown.opacity(0.6)))
+        .background(RoundedRectangle(cornerRadius: Radius.screen, style: .continuous).fill(Palette.screen))
         .overlay(RoundedRectangle(cornerRadius: Radius.screen, style: .continuous).stroke(Palette.line))
+    }
+}
+
+/// A server's key. Its light says whether that connection is good.
+struct ServerKey: View {
+    let target: Target
+    @ObservedObject var link: Link
+    let lit: Bool
+    let action: () -> Void
+
+    var body: some View {
+        HardKey(icon: target.icon, label: target.title, lit: lit, led: led, action: action)
+            .accessibilityLabel("\(target.title), \(status)")
+    }
+
+    private var led: Color {
+        if !link.signedIn { return Palette.faint }
+        switch link.phase {
+        case .failed: return Palette.danger
+        case .loading: return Palette.gold
+        default: return Palette.ok
+        }
+    }
+
+    private var status: String {
+        if !link.signedIn { return "signed out" }
+        if case .failed = link.phase { return "not reachable" }
+        return "connected"
+    }
+}
+
+/// A server's screens, along the top of the glass. It scrolls sideways and fades at the edge, so a cut-off
+/// name says there's more.
+struct SectionStrip<M: CaseIterable & Identifiable & Equatable>: View where M.AllCases: RandomAccessCollection {
+    @Binding var selection: M
+    let title: KeyPath<M, String>
+    let icon: KeyPath<M, String>
+    var count: (M) -> Int = { _ in 0 }
+
+    var body: some View {
+        ScrollViewReader { proxy in
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: Space.xs) {
+                    ForEach(M.allCases) { m in
+                        Button { Haptics.tap(); selection = m } label: { chip(m) }
+                            .buttonStyle(.plain).id(m.id)
+                            .accessibilityAddTraits(m == selection ? .isSelected : [])
+                    }
+                }
+                .padding(.trailing, Space.xl)
+            }
+            .mask(LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.88),
+                                         .init(color: .clear, location: 1)], startPoint: .leading, endPoint: .trailing))
+            .onAppear { proxy.scrollTo(selection.id) }
+        }
+    }
+
+    private func chip(_ m: M) -> some View {
+        let on = m == selection
+        let n = count(m)
+        let name = m[keyPath: title]
+        return HStack(spacing: 6) {
+            Image(systemName: m[keyPath: icon]).font(.system(.footnote, weight: .semibold))
+            Text(n > 0 ? "\(name) \(n)" : name).font(TypeScale.title).monospacedDigit()
+        }
+        .foregroundColor(on ? Palette.text : Palette.faint)
+        .padding(.horizontal, Space.m).frame(minHeight: 44)
+        .background(RoundedRectangle(cornerRadius: Radius.row, style: .continuous).fill(on ? Palette.key : Color.clear))
+        .contentShape(Rectangle())
     }
 }
 
@@ -53,6 +103,7 @@ struct HardKey: View {
     var lit = false
     var square = false
     var count = 0
+    var led: Color? = nil
     let action: () -> Void
 
     var body: some View {
@@ -65,7 +116,10 @@ struct HardKey: View {
                 if let label { Text(label).font(TypeScale.key) }
             }
             .foregroundColor(lit ? Palette.text : Palette.textDim)
-            .frame(maxWidth: square ? 56 : .infinity, minHeight: 50)
+            .frame(maxWidth: square ? 56 : .infinity, minHeight: 54)
+            .overlay(alignment: .topLeading) {
+                if let led { Circle().fill(led).frame(width: 6, height: 6).padding(7) }
+            }
             .overlay(alignment: .topTrailing) {
                 if count > 0 {
                     Text(count > 99 ? "99+" : "\(count)")
@@ -74,7 +128,7 @@ struct HardKey: View {
                         .padding(.horizontal, 5).padding(.vertical, 1)
                         .background(Capsule().fill(Palette.gold))
                         .padding(5)
-                        .accessibilityLabel("\(count) unread")
+                        .accessibilityLabel("\(count) waiting")
                 }
             }
             .overlay(alignment: .bottom) {
@@ -96,79 +150,5 @@ struct KeyPressStyle: ButtonStyle {
             .shadow(color: .black.opacity(down ? 0 : 0.45), radius: 0, x: 0, y: down ? 0 : 2)
             .offset(y: down ? 2 : 0)
             .animation(.easeOut(duration: 0.08), value: down)
-    }
-}
-
-/// The Today key: lit when selected, with a count of things waiting for your approval.
-struct TodayKey: View {
-    let selected: Bool
-    let count: Int
-    let action: () -> Void
-
-    var body: some View {
-        Button {
-            Haptics.tap()
-            action()
-        } label: {
-            Image(systemName: Icon.today).font(.system(.body, weight: .medium))
-                .foregroundColor(selected ? Palette.shell : Palette.text)
-                .frame(width: 56, height: 50)
-                .background(RoundedRectangle(cornerRadius: Radius.key, style: .continuous)
-                    .fill(selected ? Palette.accent : Color.clear))
-                .overlay(alignment: .topTrailing) {
-                    if count > 0 {
-                        Text("\(count)").font(.system(.caption2, weight: .bold)).monospacedDigit()
-                            .foregroundColor(Palette.shell)
-                            .padding(.horizontal, 5).padding(.vertical, 1)
-                            .background(Capsule().fill(selected ? Palette.text : Palette.gold))
-                            .padding(4)
-                    }
-                }
-        }
-        .buttonStyle(KeyPressStyle())
-        .accessibilityLabel(count > 0 ? "Today, \(count) waiting for approval" : "Today")
-        .accessibilityAddTraits(selected ? .isSelected : [])
-    }
-}
-
-/// Server selector: name plus a status LED for that connection.
-struct TargetKey: View {
-    let target: Target
-    @ObservedObject var link: Link
-    let selected: Bool
-    let action: () -> Void
-
-    var body: some View {
-        Button {
-            Haptics.tap()
-            action()
-        } label: {
-            HStack(spacing: Space.s) {
-                Circle().fill(led).frame(width: 7, height: 7)
-                Text(target.title).font(TypeScale.title)
-            }
-            .foregroundColor(selected ? Palette.shell : Palette.text)
-            .frame(maxWidth: .infinity, minHeight: 50)
-            .background(RoundedRectangle(cornerRadius: Radius.key, style: .continuous)
-                .fill(selected ? Palette.accent : Color.clear))
-        }
-        .buttonStyle(KeyPressStyle())
-        .accessibilityLabel("\(target.title), \(ledLabel)")
-        .accessibilityAddTraits(selected ? .isSelected : [])
-    }
-
-    private var led: Color {
-        if !link.signedIn { return Palette.faint }
-        switch link.phase {
-        case .failed: return Palette.danger
-        case .loading: return Palette.gold
-        default: return Palette.ok
-        }
-    }
-
-    private var ledLabel: String {
-        if !link.signedIn { return "signed out" }
-        if case .failed = link.phase { return "not reachable" }
-        return "connected"
     }
 }

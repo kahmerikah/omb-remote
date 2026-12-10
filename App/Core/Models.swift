@@ -13,10 +13,9 @@ enum Target: String, CaseIterable, Codable, Identifiable {
     }
 }
 
-/// Top-level sections. Today is new; Home and Vault are the Life area for now.
-/// Planner, Inbox and Money join this row as they ship.
+/// Top-level sections: Noda, Today, and the two servers.
 enum AppTab: String {
-    case today, life
+    case noda, today, life
 }
 
 enum HomeMode: String, CaseIterable, Identifiable {
@@ -137,6 +136,7 @@ struct HomeEvent: Codable, Identifiable, Equatable {
     let title: String
     let when: String
     let location: String?
+    var allDay: Bool? = nil       // from a Gmail or Outlook calendar on the hub
     var date: Date? { Fmt.date(when) }
 }
 
