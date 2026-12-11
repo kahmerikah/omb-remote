@@ -38,7 +38,45 @@ struct NodaApproval: Decodable, Identifiable, Equatable {
     let summary: String
 }
 
-private struct NodaState: Decodable { let approvals: [NodaApproval] }
+/// An email someone is waiting on you to answer. The hub reads the mailbox; nothing here can send.
+struct NodaMail: Decodable, Identifiable, Equatable {
+    let id: String
+    let sender: String
+    let address: String
+    let subject: String
+    let text: String
+    let draft: String?
+    let remindAt: String?
+    let reminded: Int?
+
+    var due: Date? { Fmt.date(remindAt) }
+
+    /// Opens a filled-in reply in your own mail app, where you read it and send it.
+    func compose(_ body: String) -> URL? {
+        var c = URLComponents()
+        c.scheme = "mailto"
+        c.path = address
+        c.queryItems = [URLQueryItem(name: "subject", value: subject.lowercased().hasPrefix("re:") ? subject : "Re: " + subject),
+                        URLQueryItem(name: "body", value: body)]
+        return c.url
+    }
+}
+
+/// A job Noda's team is on.
+struct NodaJob: Decodable, Equatable {
+    let id: String
+    let goal: String
+    let status: String
+    let step: String?
+    let result: String?
+}
+
+private struct NodaState: Decodable {
+    struct Mail: Decodable { let waiting: [NodaMail] }
+    let approvals: [NodaApproval]
+    let mail: Mail?
+    let jobs: [NodaJob]?
+}
 private struct NodaLog: Decodable {
     struct Turn: Decodable { let id: String; let role: String; let text: String }
     let turns: [Turn]
@@ -52,6 +90,11 @@ final class NodaStore: ObservableObject {
     @Published private(set) var approvals: [NodaApproval] = []
     @Published private(set) var thinking = false
     @Published private(set) var deciding: Set<String> = []
+    @Published private(set) var mail: [NodaMail] = []
+    @Published private(set) var job: NodaJob?
+    @Published private(set) var mailBusy: String?
+    @Published var mailNote: String?
+    private var working: Set<String> = []       // team jobs whose answer hasn't been shown yet
     private let link: Link
     private let actions: ActionCenter
     private var loaded = false
@@ -64,12 +107,19 @@ final class NodaStore: ObservableObject {
         self.link = link
         self.actions = actions
         actions.register("noda.decide") { [weak self] p in await self?.doDecide(p) ?? .failed }
+        actions.register("noda.mail") { [weak self] p in await self?.doMail(p) ?? .failed }
     }
 
     func refresh() async {
         guard link.isConfigured, link.signedIn else { return }
         let g = generation
-        if let s: NodaState = try? await link.client.get("crew/state"), g == generation { approvals = s.approvals }
+        if let s: NodaState = try? await link.client.get("crew/state"), g == generation {
+            if approvals != s.approvals { approvals = s.approvals }
+            showJobs(s.jobs ?? [])
+            let waiting = s.mail?.waiting ?? []
+            if mail != waiting { mail = waiting }
+            await Notifier.shared.remindToReply(waiting)
+        }
         guard !loaded, !thinking, let log: NodaLog = try? await link.client.get("crew/log"), g == generation else { return }
         loaded = true
         if lines.isEmpty {
@@ -103,6 +153,55 @@ final class NodaStore: ObservableObject {
             let e = (error as? APIError) ?? .unreachable
             if e == .signedOut { link.fail(e) }
             lines.append(NodaLine(id: UUID().uuidString, mine: false, text: e.message, failed: true))
+        }
+    }
+
+    /// The job in hand, and the answer to any that just finished.
+    private func showJobs(_ jobs: [NodaJob]) {
+        let now = jobs.first { $0.status == "working" }
+        if job != now { job = now }
+        for j in jobs.reversed() {
+            if j.status == "working" {
+                working.insert(j.id)
+            } else if working.remove(j.id) != nil, let text = j.result {
+                lines.append(NodaLine(id: j.id, mine: false, text: text, failed: j.status == "failed"))
+            }
+        }
+    }
+
+    /// Done, remind me tomorrow, rewrite, or save to your Drafts. Only buttons you press call this.
+    func act(_ m: NodaMail, _ what: String, text: String = "") async {
+        let kind: ActionKind
+        let summary: String
+        switch what {
+        case "done": kind = .markRead; summary = "Finished with \(m.sender)'s email"
+        case "later": kind = .remind; summary = "Remind me tomorrow about \(m.sender)'s email"
+        case "drafts": kind = .listEdit; summary = "Save a reply to \(m.sender) in Drafts"
+        default: kind = .listEdit; summary = "Write a reply to \(m.sender)"
+        }
+        // The draft itself stays out of the activity log, so it's handed over here and not in the params.
+        mailText = text
+        await actions.submit(ActionRequest(kind: kind, action: "noda.mail", params: ["id": m.id, "do": what], summary: summary))
+    }
+
+    private var mailText = ""
+
+    private func doMail(_ p: [String: String]) async -> ActionCenter.Result {
+        guard let id = p["id"], let what = p["do"], mailBusy == nil else { return .failed }
+        mailBusy = id
+        mailNote = nil
+        defer { mailBusy = nil }
+        let body: [String: Any] = ["do": what, "when": "tomorrow", "text": mailText]
+        do {
+            let r: NodaReply = try await BackgroundGuard.run("omb.noda") {
+                try await link.client.post("crew/mail/\(id)", body, timeout: Self.patience)
+            }
+            if !r.ok || what == "drafts" || what == "later" { mailNote = r.reply }
+            await refresh()
+            return .init(ok: r.ok)
+        } catch {
+            mailNote = ((error as? APIError) ?? .unreachable).message
+            return .failed
         }
     }
 
@@ -147,5 +246,7 @@ final class NodaStore: ObservableObject {
     func clear() {
         generation += 1
         lines = []; approvals = []; thinking = false; loaded = false
+        mail = []; job = nil; mailNote = nil; working = []
+        Task { await Notifier.shared.remindToReply([]) }
     }
 }

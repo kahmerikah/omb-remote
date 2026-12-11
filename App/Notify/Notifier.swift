@@ -27,6 +27,8 @@ final class Notifier: ObservableObject {
         var primed = false              // first load marks existing items seen instead of notifying
         var focusUntil: Date?
         var heldThisFocus = 0
+        /// When each email's first reminder fires. Optional so settings saved by an older version still load.
+        var mailTold: [String: Date]?
     }
 
     @Published private(set) var stored: Stored
@@ -158,6 +160,36 @@ final class Notifier: ObservableObject {
     func markSeen(_ ids: [String]) {
         stored.seen.formUnion(ids)
         save()
+    }
+
+    // MARK: reply reminders
+
+    /// Reminders to answer an email. The hub picks the time (daytime only); they're set on the phone ahead of time, so
+    /// they show up even when the hub can't be reached. An answered email's reminder is taken away.
+    func remindToReply(_ waiting: [NodaMail], now: Date = Date()) async {
+        let center = UNUserNotificationCenter.current()
+        var told = stored.mailTold ?? [:]
+        let ids = Set(waiting.map(\.id))
+        let gone = told.keys.filter { !ids.contains($0) } + waiting.filter { $0.due == nil }.map(\.id)
+        center.removePendingNotificationRequests(withIdentifiers: gone.map { "mail.\($0)" })
+        told = told.filter { ids.contains($0.key) }
+
+        for m in waiting {
+            var fire = m.due
+            if told[m.id] == nil, (m.reminded ?? 0) > 0 { fire = now.addingTimeInterval(5) }   // came due before the phone knew
+            guard let fire, fire > now else { continue }
+            let c = UNMutableNotificationContent()
+            c.title = "Reply to \(m.sender)"
+            c.body = m.subject
+            c.sound = .default
+            c.interruptionLevel = .active
+            c.threadIdentifier = "mail"
+            c.categoryIdentifier = "mail"
+            let trigger = UNTimeIntervalNotificationTrigger(timeInterval: max(1, fire.timeIntervalSince(now)), repeats: false)
+            try? await center.add(UNNotificationRequest(identifier: "mail.\(m.id)", content: c, trigger: trigger))
+            if told[m.id] == nil { told[m.id] = fire }
+        }
+        if told != (stored.mailTold ?? [:]) { stored.mailTold = told; save() }
     }
 
     // MARK: digests

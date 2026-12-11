@@ -7,17 +7,20 @@ struct NodaScreen: View {
     @FocusState private var focused: Bool
     @State private var shared: SharedFile?
     @State private var fetching: String?
+    @State private var showMail = false
 
     private let ideas = ["What's on right now?", "Any new devices?", "Read me the digest", "Safety checklist"]
 
     var body: some View {
         VStack(spacing: Space.m) {
             if !store.approvals.isEmpty { approvals }
+            if !store.mail.isEmpty { mail }
             conversation
             composer
         }
         .task { await store.refresh() }
         .sheet(item: $shared) { ShareSheet(url: $0.url) }
+        .sheet(isPresented: $showMail) { MailSheet(store: store) }
     }
 
     private var approvals: some View {
@@ -43,6 +46,20 @@ struct NodaScreen: View {
         .animation(Motion.enter, value: store.approvals)
     }
 
+    private var mail: some View {
+        Button { Haptics.tap(); showMail = true } label: {
+            HStack {
+                ScreenHeadline(text: store.mail.count == 1 ? "1 email needs a reply" : "\(store.mail.count) emails need a reply",
+                               detail: store.mail.prefix(3).map(\.sender).joined(separator: ", "))
+                Image(systemName: Icon.right).foregroundColor(Palette.textDim)
+            }
+            .row(highlighted: true)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint("Shows the emails and the replies Noda drafted")
+    }
+
     private var conversation: some View {
         ScrollViewReader { proxy in
             ScrollView {
@@ -61,6 +78,10 @@ struct NodaScreen: View {
                     ForEach(store.lines) { line in LineView(line: line, fetching: fetching, open: open) }
                     if store.thinking {
                         Text("Thinking").font(TypeScale.body).foregroundColor(Palette.faint).transition(.opacity)
+                    }
+                    if let job = store.job {
+                        Text("Your team is working on “\(job.goal)”. Now: \(job.step ?? "lead").")
+                            .font(TypeScale.body).foregroundColor(Palette.faint).transition(.opacity)
                     }
                     Color.clear.frame(height: 1).id("end")
                 }

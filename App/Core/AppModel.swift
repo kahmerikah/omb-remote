@@ -137,6 +137,7 @@ final class AppModel: ObservableObject {
             await self.home.refresh()
             await self.bookings.refresh()
             await self.vault.refresh()
+            await self.noda.refresh()
         }
         auditSync = AuditSync(actions: actions, link: homeLink)
         // The 7:00 notification carries the brief, built from what's on the phone when it's scheduled.
@@ -180,6 +181,7 @@ final class AppModel: ObservableObject {
         case .home: await home.refresh()
         case .vault: await vault.refresh()
         }
+        await noda.refresh()
     }
 
     private func kick() { Task { await refreshActive() } }
