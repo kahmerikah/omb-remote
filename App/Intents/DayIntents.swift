@@ -85,6 +85,39 @@ struct QuickCaptureIntent: AppIntent {
     }
 }
 
+/// Hands a text you got to Noda. Meant for a Shortcuts "Message" automation, since iPhones don't let apps read
+/// Messages. Noda decides whether it needs an answer and drafts one; nothing is ever sent from here.
+struct GiveTextToNodaIntent: AppIntent {
+    static var title: LocalizedStringResource = "Give a text to Noda"
+    static var description: IntentDescription? = IntentDescription(
+        "Passes a text message to Noda on your hub so it can draft a reply. Noda never sends texts.")
+
+    @Parameter(title: "Message")
+    var message: String
+
+    @Parameter(title: "From", default: "")
+    var from: String
+
+    @Parameter(title: "Number", default: "")
+    var number: String
+
+    static var parameterSummary: some ParameterSummary { Summary("Give \(\.$message) from \(\.$from) to Noda") { \.$number } }
+
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        let num: String? = number.isEmpty ? nil : number
+        let reply: String
+        if let store = await MainActor.run(body: { AppModel.current?.noda }) {
+            reply = await store.receive(from: from, number: num, text: message)
+        } else if message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            reply = "That text was empty."
+        } else {
+            HeldText.hold(HeldText(sender: from, number: num, text: message))
+            reply = "Noda will see this text the next time NODA opens."
+        }
+        return .result(dialog: IntentDialog(stringLiteral: reply))
+    }
+}
+
 struct OMBShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(intent: AddToPlanIntent(),

@@ -8,6 +8,7 @@ struct NodaScreen: View {
     @State private var shared: SharedFile?
     @State private var fetching: String?
     @State private var showMail = false
+    @State private var showTexts = false
 
     private let ideas = ["What's on right now?", "Any new devices?", "Read me the digest", "Safety checklist"]
 
@@ -15,12 +16,14 @@ struct NodaScreen: View {
         VStack(spacing: Space.m) {
             if !store.approvals.isEmpty { approvals }
             if !store.mail.isEmpty { mail }
+            if !store.texts.isEmpty { texts }
             conversation
             composer
         }
         .task { await store.refresh() }
         .sheet(item: $shared) { ShareSheet(url: $0.url) }
         .sheet(isPresented: $showMail) { MailSheet(store: store) }
+        .sheet(isPresented: $showTexts) { TextsSheet(store: store) }
     }
 
     private var approvals: some View {
@@ -58,6 +61,20 @@ struct NodaScreen: View {
         }
         .buttonStyle(.plain)
         .accessibilityHint("Shows the emails and the replies Noda drafted")
+    }
+
+    private var texts: some View {
+        Button { Haptics.tap(); showTexts = true } label: {
+            HStack {
+                ScreenHeadline(text: store.texts.count == 1 ? "1 text needs a reply" : "\(store.texts.count) texts need a reply",
+                               detail: store.texts.prefix(3).map(\.sender).joined(separator: ", "))
+                Image(systemName: Icon.right).foregroundColor(Palette.textDim)
+            }
+            .row(highlighted: true)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint("Shows the texts and the replies Noda drafted")
     }
 
     private var conversation: some View {

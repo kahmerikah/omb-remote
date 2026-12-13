@@ -38,8 +38,16 @@ struct NodaApproval: Decodable, Identifiable, Equatable {
     let summary: String
 }
 
+/// Something someone is waiting on you to answer, for the reply reminders.
+protocol ReplyWaiting: Identifiable where ID == String {
+    var who: String { get }
+    var about: String { get }
+    var due: Date? { get }
+    var reminded: Int? { get }
+}
+
 /// An email someone is waiting on you to answer. The hub reads the mailbox; nothing here can send.
-struct NodaMail: Decodable, Identifiable, Equatable {
+struct NodaMail: Decodable, Identifiable, Equatable, ReplyWaiting {
     let id: String
     let sender: String
     let address: String
@@ -50,6 +58,8 @@ struct NodaMail: Decodable, Identifiable, Equatable {
     let reminded: Int?
 
     var due: Date? { Fmt.date(remindAt) }
+    var who: String { sender }
+    var about: String { subject }
 
     /// Opens a filled-in reply in your own mail app, where you read it and send it.
     func compose(_ body: String) -> URL? {
@@ -60,6 +70,22 @@ struct NodaMail: Decodable, Identifiable, Equatable {
                         URLQueryItem(name: "body", value: body)]
         return c.url
     }
+}
+
+/// A text someone is waiting on you to answer. Your iPhone hands texts to the hub (a Shortcuts automation, or you
+/// pasting one in); nothing here can send. Replies open in Messages, where you press Send yourself.
+struct NodaText: Decodable, Identifiable, Equatable, ReplyWaiting {
+    let id: String
+    let sender: String
+    let number: String?
+    let text: String
+    let draft: String?
+    let remindAt: String?
+    let reminded: Int?
+
+    var due: Date? { Fmt.date(remindAt) }
+    var who: String { sender }
+    var about: String { text.count > 80 ? String(text.prefix(79)) + "…" : text }
 }
 
 /// A job Noda's team is on.
@@ -73,8 +99,10 @@ struct NodaJob: Decodable, Equatable {
 
 private struct NodaState: Decodable {
     struct Mail: Decodable { let waiting: [NodaMail] }
+    struct Texts: Decodable { let waiting: [NodaText] }
     let approvals: [NodaApproval]
     let mail: Mail?
+    let texts: Texts?
     let jobs: [NodaJob]?
 }
 private struct NodaLog: Decodable {
@@ -94,6 +122,9 @@ final class NodaStore: ObservableObject {
     @Published private(set) var job: NodaJob?
     @Published private(set) var mailBusy: String?
     @Published var mailNote: String?
+    @Published private(set) var texts: [NodaText] = []
+    @Published private(set) var textBusy: String?
+    @Published var textNote: String?
     private var working: Set<String> = []       // team jobs whose answer hasn't been shown yet
     private let link: Link
     private let actions: ActionCenter
@@ -108,6 +139,7 @@ final class NodaStore: ObservableObject {
         self.actions = actions
         actions.register("noda.decide") { [weak self] p in await self?.doDecide(p) ?? .failed }
         actions.register("noda.mail") { [weak self] p in await self?.doMail(p) ?? .failed }
+        actions.register("noda.text") { [weak self] p in await self?.doText(p) ?? .failed }
     }
 
     func refresh() async {
@@ -119,7 +151,11 @@ final class NodaStore: ObservableObject {
             let waiting = s.mail?.waiting ?? []
             if mail != waiting { mail = waiting }
             await Notifier.shared.remindToReply(waiting)
+            let textsWaiting = s.texts?.waiting ?? []
+            if texts != textsWaiting { texts = textsWaiting }
+            await Notifier.shared.remindToText(textsWaiting)
         }
+        await sendHeldTexts()
         guard !loaded, !thinking, let log: NodaLog = try? await link.client.get("crew/log"), g == generation else { return }
         loaded = true
         if lines.isEmpty {
@@ -205,6 +241,76 @@ final class NodaStore: ObservableObject {
         }
     }
 
+    // MARK: texts
+
+    /// Done, remind me tomorrow, or rewrite. Only buttons you press call this.
+    func act(_ t: NodaText, _ what: String, text: String = "") async {
+        let kind: ActionKind
+        let summary: String
+        switch what {
+        case "done": kind = .markRead; summary = "Finished with \(t.sender)'s text"
+        case "later": kind = .remind; summary = "Remind me tomorrow about \(t.sender)'s text"
+        default: kind = .listEdit; summary = "Write a reply to \(t.sender)"
+        }
+        textWish = text
+        await actions.submit(ActionRequest(kind: kind, action: "noda.text", params: ["id": t.id, "do": what], summary: summary))
+    }
+
+    private var textWish = ""
+
+    private func doText(_ p: [String: String]) async -> ActionCenter.Result {
+        guard let id = p["id"], let what = p["do"], textBusy == nil else { return .failed }
+        textBusy = id
+        textNote = nil
+        defer { textBusy = nil }
+        let body: [String: Any] = ["do": what, "when": "tomorrow", "text": textWish]
+        do {
+            let r: NodaReply = try await BackgroundGuard.run("omb.noda") {
+                try await link.client.post("crew/texts/\(id)", body, timeout: Self.patience)
+            }
+            if !r.ok || what == "later" { textNote = r.reply }
+            await refresh()
+            return .init(ok: r.ok)
+        } catch {
+            textNote = ((error as? APIError) ?? .unreachable).message
+            return .failed
+        }
+    }
+
+    /// Hands a text you got to Noda, which decides whether it needs an answer and drafts one. If the hub can't be
+    /// reached the text waits on the phone and goes the next time Noda checks in.
+    @discardableResult
+    func receive(from sender: String, number: String?, text: String) async -> String {
+        let t = HeldText(sender: sender.trimmingCharacters(in: .whitespacesAndNewlines),
+                         number: number?.trimmingCharacters(in: .whitespacesAndNewlines),
+                         text: text.trimmingCharacters(in: .whitespacesAndNewlines))
+        guard !t.text.isEmpty else { return "That text was empty." }
+        if let r = await deliver(t) { await refresh(); return r }
+        HeldText.hold(t)
+        return "Noda's hub isn't reachable right now. The text will go to Noda the next time it can."
+    }
+
+    private func deliver(_ t: HeldText) async -> String? {
+        guard link.isConfigured, link.signedIn else { return nil }
+        var body: [String: Any] = ["from": t.sender.isEmpty ? (t.number ?? "Someone") : t.sender, "text": t.text]
+        if let n = t.number, !n.isEmpty { body["number"] = n }
+        guard let r: NodaReply = try? await link.client.post("crew/texts", body, timeout: 30) else { return nil }
+        return r.reply
+    }
+
+    private func sendHeldTexts() async {
+        let held = HeldText.all()
+        guard !held.isEmpty else { return }
+        var left: [HeldText] = []
+        for t in held where await deliver(t) == nil { left.append(t) }
+        HeldText.replace(with: left)
+        if left.count < held.count, let s: NodaState = try? await link.client.get("crew/state") {
+            let w = s.texts?.waiting ?? []
+            if texts != w { texts = w }
+            await Notifier.shared.remindToText(w)
+        }
+    }
+
     /// A file Noda made, saved where the share sheet can reach it.
     func file(_ name: String) async -> URL? {
         guard !name.contains("/"), !name.contains("\\"),
@@ -247,6 +353,33 @@ final class NodaStore: ObservableObject {
         generation += 1
         lines = []; approvals = []; thinking = false; loaded = false
         mail = []; job = nil; mailNote = nil; working = []
-        Task { await Notifier.shared.remindToReply([]) }
+        texts = []; textNote = nil
+        Task {
+            await Notifier.shared.remindToReply([])
+            await Notifier.shared.remindToText([])
+        }
+    }
+}
+
+/// Texts waiting for the hub. Kept in a protected file on the phone, never in the activity log.
+struct HeldText: Codable, Equatable {
+    let sender: String
+    let number: String?
+    let text: String
+
+    private static var url: URL {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("held-texts.json")
+    }
+
+    static func all() -> [HeldText] {
+        (try? Data(contentsOf: url)).flatMap { try? JSONDecoder().decode([HeldText].self, from: $0) } ?? []
+    }
+
+    static func hold(_ t: HeldText) { replace(with: Array((all() + [t]).suffix(50))) }
+
+    static func replace(with list: [HeldText]) {
+        if list.isEmpty { try? FileManager.default.removeItem(at: url); return }
+        try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? JSONEncoder().encode(list).write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
     }
 }

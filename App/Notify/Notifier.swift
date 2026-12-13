@@ -29,6 +29,8 @@ final class Notifier: ObservableObject {
         var heldThisFocus = 0
         /// When each email's first reminder fires. Optional so settings saved by an older version still load.
         var mailTold: [String: Date]?
+        /// The same, for texts.
+        var textTold: [String: Date]?
     }
 
     @Published private(set) var stored: Stored
@@ -167,29 +169,39 @@ final class Notifier: ObservableObject {
     /// Reminders to answer an email. The hub picks the time (daytime only); they're set on the phone ahead of time, so
     /// they show up even when the hub can't be reached. An answered email's reminder is taken away.
     func remindToReply(_ waiting: [NodaMail], now: Date = Date()) async {
+        let told = await remind(waiting, kind: "mail", told: stored.mailTold ?? [:], now: now)
+        if told != (stored.mailTold ?? [:]) { stored.mailTold = told; save() }
+    }
+
+    /// The same, for texts.
+    func remindToText(_ waiting: [NodaText], now: Date = Date()) async {
+        let told = await remind(waiting, kind: "text", told: stored.textTold ?? [:], now: now)
+        if told != (stored.textTold ?? [:]) { stored.textTold = told; save() }
+    }
+
+    private func remind(_ waiting: [some ReplyWaiting], kind: String, told old: [String: Date], now: Date) async -> [String: Date] {
         let center = UNUserNotificationCenter.current()
-        var told = stored.mailTold ?? [:]
         let ids = Set(waiting.map(\.id))
-        let gone = told.keys.filter { !ids.contains($0) } + waiting.filter { $0.due == nil }.map(\.id)
-        center.removePendingNotificationRequests(withIdentifiers: gone.map { "mail.\($0)" })
-        told = told.filter { ids.contains($0.key) }
+        let gone = old.keys.filter { !ids.contains($0) } + waiting.filter { $0.due == nil }.map(\.id)
+        center.removePendingNotificationRequests(withIdentifiers: gone.map { "\(kind).\($0)" })
+        var told = old.filter { ids.contains($0.key) }
 
         for m in waiting {
             var fire = m.due
             if told[m.id] == nil, (m.reminded ?? 0) > 0 { fire = now.addingTimeInterval(5) }   // came due before the phone knew
             guard let fire, fire > now else { continue }
             let c = UNMutableNotificationContent()
-            c.title = "Reply to \(m.sender)"
-            c.body = m.subject
+            c.title = "Reply to \(m.who)"
+            c.body = m.about
             c.sound = .default
             c.interruptionLevel = .active
-            c.threadIdentifier = "mail"
-            c.categoryIdentifier = "mail"
+            c.threadIdentifier = kind
+            c.categoryIdentifier = kind
             let trigger = UNTimeIntervalNotificationTrigger(timeInterval: max(1, fire.timeIntervalSince(now)), repeats: false)
-            try? await center.add(UNNotificationRequest(identifier: "mail.\(m.id)", content: c, trigger: trigger))
+            try? await center.add(UNNotificationRequest(identifier: "\(kind).\(m.id)", content: c, trigger: trigger))
             if told[m.id] == nil { told[m.id] = fire }
         }
-        if told != (stored.mailTold ?? [:]) { stored.mailTold = told; save() }
+        return told
     }
 
     // MARK: digests
