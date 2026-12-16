@@ -97,7 +97,7 @@ struct NodaScreen: View {
                         Text("Thinking").font(TypeScale.body).foregroundColor(Palette.faint).transition(.opacity)
                     }
                     if let job = store.job {
-                        Text("Your team is working on “\(job.goal)”. Now: \(job.step ?? "lead").")
+                        Text("\(CrewMember.on(step: job.step)?.name ?? "Noda") is on “\(job.goal)”. Now: \(job.step ?? "planning").")
                             .font(TypeScale.body).foregroundColor(Palette.faint).transition(.opacity)
                     }
                     Color.clear.frame(height: 1).id("end")

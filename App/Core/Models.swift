@@ -13,9 +13,18 @@ enum Target: String, CaseIterable, Codable, Identifiable {
     }
 }
 
-/// Top-level sections: Noda, Today, and the two servers.
-enum AppTab: String {
-    case noda, today, life
+/// The tab bar: Glance (your day), Noda, and the two servers. Glance keeps the raw value "today" so saved state
+/// and `ombremote://today` links still land there.
+enum AppTab: String, CaseIterable, Identifiable {
+    case glance = "today", noda, home, vault
+    var id: String { rawValue }
+    var title: String {
+        switch self { case .glance: return "Glance"; case .noda: return "Noda"; case .home: return "Home"; case .vault: return "Vault" }
+    }
+    var icon: String {
+        switch self { case .glance: return Icon.glance; case .noda: return Icon.noda; case .home: return Icon.home; case .vault: return Icon.vault }
+    }
+    var server: Target? { self == .home ? .home : self == .vault ? .vault : nil }
 }
 
 enum HomeMode: String, CaseIterable, Identifiable {

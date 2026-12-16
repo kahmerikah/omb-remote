@@ -1,57 +1,82 @@
 import SwiftUI
 import TrustKit
 
-/// One row of keys: Noda, your day, the two servers, and capture. Each server's own screens are on
-/// the strip at the top of the glass, so there are never more than five choices down here.
-struct KeyDeck: View {
+/// The tab bar: Glance, Noda, a raised + for quick capture, Home and Vault. The selected tab is tinted blue;
+/// counts sit in small badges on the icon, and each server's icon carries a dot for its connection.
+struct TabBar: View {
     @EnvironmentObject private var model: AppModel
     @ObservedObject var noda: NodaStore
+    @ObservedObject var vault: VaultStore
     @Binding var tab: AppTab
+    let capture: () -> Void
 
     var body: some View {
-        HStack(spacing: Space.s) {
-            HardKey(icon: Icon.noda, label: "Noda", lit: tab == .noda, count: noda.approvals.count) { tab = .noda }
-            HardKey(icon: Icon.today, label: "Today", lit: tab == .today,
-                    count: model.actions.proposals.filter { !$0.remindOnly }.count) { tab = .today }
-            ForEach(Target.allCases) { t in
-                ServerKey(target: t, link: model.link(t), lit: tab == .life && model.target == t) {
-                    model.target = t; tab = .life
-                }
+        HStack(alignment: .center, spacing: 0) {
+            item(.glance, count: model.actions.proposals.filter { !$0.remindOnly }.count)
+            item(.noda, count: noda.approvals.count + noda.mail.count + noda.texts.count)
+            Button { Haptics.tap(); capture() } label: {
+                Image(systemName: Icon.add).font(.system(.title3, weight: .semibold))
+                    .foregroundColor(Palette.shell)
+                    .frame(width: 52, height: 52)
+                    .background(Circle().fill(Palette.accent))
+                    .overlay(Circle().stroke(Palette.lcd, lineWidth: 4))
+                    .offset(y: -10)
+                    .frame(maxWidth: .infinity)
+                    .contentShape(Rectangle())
             }
-            HardKey(icon: Icon.add, label: "Add") { model.showCapture = true }
-                .accessibilityLabel("Quick capture")
+            .buttonStyle(.plain)
+            .accessibilityLabel("Quick capture")
+            item(.home, count: 0, led: led(model.homeLink))
+            item(.vault, count: vault.unread, led: led(model.vaultLink))
         }
-        .padding(Radius.deckPad)
-        .background(RoundedRectangle(cornerRadius: Radius.screen, style: .continuous).fill(Palette.screen))
-        .overlay(RoundedRectangle(cornerRadius: Radius.screen, style: .continuous).stroke(Palette.line))
-    }
-}
-
-/// A server's key. Its light says whether that connection is good.
-struct ServerKey: View {
-    let target: Target
-    @ObservedObject var link: Link
-    let lit: Bool
-    let action: () -> Void
-
-    var body: some View {
-        HardKey(icon: target.icon, label: target.title, lit: lit, led: led, action: action)
-            .accessibilityLabel("\(target.title), \(status)")
+        .padding(.top, 6)
+        .padding(.horizontal, Space.xs)
+        .background(Palette.lcd.ignoresSafeArea(edges: .bottom))
+        .overlay(alignment: .top) { Rectangle().fill(Palette.line).frame(height: 1) }
     }
 
-    private var led: Color {
+    private func item(_ t: AppTab, count: Int, led: Color? = nil) -> some View {
+        let on = tab == t
+        return Button { Haptics.tap(); tab = t } label: {
+            VStack(spacing: 3) {
+                Image(systemName: t.icon).font(.system(.body, weight: on ? .semibold : .regular))
+                    .frame(height: 24)
+                    .overlay(alignment: .topTrailing) {
+                        if count > 0 {
+                            Text(count > 99 ? "99+" : "\(count)")
+                                .font(.system(size: 10, weight: .bold)).monospacedDigit()
+                                .foregroundColor(Palette.shell)
+                                .padding(.horizontal, 5).padding(.vertical, 1)
+                                .background(Capsule().fill(Palette.accent))
+                                .overlay(Capsule().stroke(Palette.lcd, lineWidth: 1.5))
+                                .offset(x: 12, y: -6)
+                        }
+                    }
+                    .overlay(alignment: .bottomTrailing) {
+                        if let led, count == 0 {
+                            Circle().fill(led).frame(width: 6, height: 6)
+                                .overlay(Circle().stroke(Palette.lcd, lineWidth: 1.5))
+                                .offset(x: 6, y: 1)
+                        }
+                    }
+                Text(t.title).font(TypeScale.key)
+            }
+            .foregroundColor(on ? Palette.accent : Palette.faint)
+            .frame(maxWidth: .infinity, minHeight: 50)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(t.title + (count > 0 ? ", \(count) waiting" : ""))
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+
+    private func led(_ link: Link) -> Color {
         if !link.signedIn { return Palette.faint }
         switch link.phase {
         case .failed: return Palette.danger
         case .loading: return Palette.gold
         default: return Palette.ok
         }
-    }
-
-    private var status: String {
-        if !link.signedIn { return "signed out" }
-        if case .failed = link.phase { return "not reachable" }
-        return "connected"
     }
 }
 
@@ -73,6 +98,7 @@ struct SectionStrip<M: CaseIterable & Identifiable & Equatable>: View where M.Al
                             .accessibilityAddTraits(m == selection ? .isSelected : [])
                     }
                 }
+                .padding(.horizontal, Space.s)
                 .padding(.trailing, Space.xl)
             }
             .mask(LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.88),
@@ -81,17 +107,25 @@ struct SectionStrip<M: CaseIterable & Identifiable & Equatable>: View where M.Al
         }
     }
 
+    /// Underlined text tabs, like the panel switcher over a glance column.
     private func chip(_ m: M) -> some View {
         let on = m == selection
         let n = count(m)
         let name = m[keyPath: title]
         return HStack(spacing: 6) {
             Image(systemName: m[keyPath: icon]).font(.system(.footnote, weight: .semibold))
-            Text(n > 0 ? "\(name) \(n)" : name).font(TypeScale.title).monospacedDigit()
+            Text(name).font(TypeScale.title)
+            if n > 0 {
+                Text("\(n)").font(.system(size: 10, weight: .bold)).monospacedDigit().foregroundColor(Palette.shell)
+                    .padding(.horizontal, 5).padding(.vertical, 1)
+                    .background(Capsule().fill(Palette.accent))
+            }
         }
-        .foregroundColor(on ? Palette.text : Palette.faint)
+        .foregroundColor(on ? Palette.accent : Palette.faint)
         .padding(.horizontal, Space.m).frame(minHeight: 44)
-        .background(RoundedRectangle(cornerRadius: Radius.row, style: .continuous).fill(on ? Palette.key : Color.clear))
+        .overlay(alignment: .bottom) {
+            Capsule().fill(on ? Palette.accent : Color.clear).frame(height: 2)
+        }
         .contentShape(Rectangle())
     }
 }

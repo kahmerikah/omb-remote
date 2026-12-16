@@ -382,7 +382,7 @@ final class AppModel: ObservableObject {
     func open(_ url: URL) {
         if url.host == "capture" { showCapture = true; return }
         if url.host == "noda" { requestedTab = .noda; return }
-        if url.host == "today" { requestedTab = .today; return }
+        if url.host == "today" { requestedTab = .glance; return }
         guard let req = PairRequest(url: url) else { return }
         pendingPair = req
     }

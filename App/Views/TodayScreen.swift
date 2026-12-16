@@ -1,13 +1,18 @@
 import SwiftUI
 import TrustKit
 
-/// Today is the morning brief: what needs you, the day's plan, top tasks and heads-ups,
-/// then what the app just did. Built on the phone from your calendar, captures and the hub.
+/// Glance: your day in one look. Status rings, the crew, today's plan as coloured blocks with how long until each
+/// starts (or how long the running one has left), the things waiting for you, and tomorrow once today winds down.
+/// Built on the phone from your calendar, captures and the hub.
 struct TodayScreen: View {
     @EnvironmentObject private var model: AppModel
     @ObservedObject var actions: ActionCenter
     @ObservedObject var captures: CaptureStore
     @ObservedObject var calendar: CalendarReader
+    @ObservedObject var noda: NodaStore
+    @ObservedObject var home: HomeStore
+    @ObservedObject var vault: VaultStore
+    var openTab: (AppTab) -> Void = { _ in }
     @State private var open: Proposal?
     @State private var openItem: UUID?
     @State private var showLog = false
@@ -17,27 +22,62 @@ struct TodayScreen: View {
     @ObservedObject private var notifier = Notifier.shared
 
     var body: some View {
-        let brief = Brief.build(model: model, calendar: calendar, captures: captures)
-        ScrollView {
+        TimelineView(.periodic(from: .now, by: 60)) { ctx in
+            content(now: ctx.date)
+        }
+        .refreshable { calendar.reload(); await model.refreshActive() }
+        .onAppear { calendar.reload() }
+        .sheet(item: $open) { ApprovalSheet(proposal: $0, actions: actions) }
+        .sheet(item: Binding(get: { openItem.map(IDBox.init) }, set: { openItem = $0?.id })) {
+            CaptureDetailSheet(store: captures, id: $0.id)
+        }
+        .sheet(isPresented: $showTriage) { TriageSheet(store: captures) }
+        .sheet(isPresented: $showParked) { ParkedSheet(store: captures) }
+        .sheet(isPresented: $showWrapUp) { WrapUpSheet(store: captures) }
+        .sheet(isPresented: $showLog) {
+            NavigationStack { AuditLogView(actions: actions) }.tint(Palette.accent).sensitive(.activity)
+        }
+    }
+
+    private func content(now: Date) -> some View {
+        let brief = Brief.build(model: model, calendar: calendar, captures: captures, now: now)
+        let upcoming = brief.plan.filter { l in
+            guard let t = l.time, !l.allDay else { return true }
+            return (l.end ?? t.addingTimeInterval(1800)) > now || l.kind == .task
+        }
+        let free = brief.freeMinutes(on: now, from: now)
+        return ScrollView {
             VStack(alignment: .leading, spacing: Space.l) {
-                ScreenHeadline(text: Date().formatted(.dateTime.weekday(.wide).month(.wide).day()), detail: brief.summary)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(now.formatted(.dateTime.weekday(.wide).month(.wide).day()))
+                        .font(.system(.title2, design: .serif, weight: .semibold)).foregroundColor(Palette.text)
+                    Text(brief.summary + (free > 0 ? " · \(Fmt.duration(free * 60)) free" : ""))
+                        .font(TypeScale.caption).foregroundColor(Palette.faint).monospacedDigit()
+                }
+                .accessibilityElement(children: .combine)
+
+                rings(brief: brief, now: now)
+
+                CrewRoster(job: noda.job)
 
                 banners
 
                 if !waiting.isEmpty {
-                    ScreenSection(title: "Waiting for you") {
+                    TintGroup(icon: Icon.approve, title: "Waiting for you", detail: "\(waiting.count)", tint: Palette.Block.approval) {
                         ForEach(waiting) { p in
                             Button { open = p } label: { ProposalRow(proposal: p) }.buttonStyle(.plain)
                         }
                     }
                 }
 
-                ScreenSection(title: "Today") {
-                    if brief.plan.isEmpty {
-                        Text(calendar.allowed ? "Nothing scheduled. Capture something with +." : "Nothing dated for today yet.")
-                            .font(TypeScale.body).foregroundColor(Palette.faint)
+                VStack(alignment: .leading, spacing: 0) {
+                    if upcoming.isEmpty {
+                        Text(brief.plan.isEmpty
+                             ? (calendar.allowed ? "Nothing scheduled. Capture something with +." : "Nothing dated for today yet.")
+                             : "That's everything for today.")
+                            .font(TypeScale.body).foregroundColor(Palette.faint).padding(.vertical, Space.s)
                     }
-                    ForEach(brief.plan) { line in planRow(line) }
+                    ForEach(upcoming) { line in planRow(line, now: now) }
                     if calendar.access == .notDetermined {
                         Button { Task { await calendar.requestAccess() } } label: {
                             Label("Show my calendar here", systemImage: Icon.agenda)
@@ -55,7 +95,7 @@ struct TodayScreen: View {
                 }
 
                 if !brief.overdue.isEmpty {
-                    ScreenSection(title: "Overdue") {
+                    TintGroup(icon: "clock.badge.exclamationmark", title: "Overdue", detail: "\(brief.overdue.count)", tint: Palette.gold) {
                         ForEach(brief.overdue.prefix(5)) { item in
                             CaptureRow(item: item, onToggle: { captures.setDone(item.id, true) }, onOpen: { openItem = item.id })
                         }
@@ -66,25 +106,31 @@ struct TodayScreen: View {
                 }
 
                 if brief.unsorted > 0 || !captures.parked.isEmpty {
-                    HStack(spacing: Space.s) {
-                        if brief.unsorted > 0 {
-                            pill("\(brief.unsorted) to sort", icon: Icon.inbox) { showTriage = true }
-                        }
-                        if !captures.parked.isEmpty {
-                            pill("\(captures.parked.count) parked", icon: "parkingsign") { showParked = true }
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: Space.s) {
+                            if brief.unsorted > 0 {
+                                Pill(text: "\(brief.unsorted) to sort", icon: Icon.inbox, tint: Palette.Block.task) { showTriage = true }
+                            }
+                            if !captures.parked.isEmpty {
+                                Pill(text: "\(captures.parked.count) parked", icon: "parkingsign", tint: Palette.faint) { showParked = true }
+                            }
                         }
                     }
                 }
 
                 if !brief.alerts.isEmpty || brief.vaultUnread > 0 {
-                    ScreenSection(title: "Heads-up") {
+                    TintGroup(icon: Icon.warning, title: "Heads-up", tint: Palette.gold) {
                         ForEach(brief.alerts, id: \.self) { a in
-                            Label(a, systemImage: Icon.warning).font(TypeScale.body).foregroundColor(Palette.gold)
-                                .fixedSize(horizontal: false, vertical: true).row()
+                            Text(a).font(TypeScale.body).foregroundColor(Palette.text)
+                                .fixedSize(horizontal: false, vertical: true).padding(.vertical, Space.xs)
                         }
                         if brief.vaultUnread > 0 {
-                            Label(brief.vaultUnread == 1 ? "1 unread Vault notice" : "\(brief.vaultUnread) unread Vault notices",
-                                  systemImage: Icon.inbox).font(TypeScale.body).foregroundColor(Palette.textDim).row()
+                            Button { openTab(.vault) } label: {
+                                Label(brief.vaultUnread == 1 ? "1 unread Vault notice" : "\(brief.vaultUnread) unread Vault notices",
+                                      systemImage: Icon.inbox).font(TypeScale.body).foregroundColor(Palette.textDim)
+                                    .frame(minHeight: 36)
+                            }
+                            .buttonStyle(.plain)
                         }
                     }
                 }
@@ -95,6 +141,11 @@ struct TodayScreen: View {
                             Button { open = p } label: { ProposalRow(proposal: p) }.buttonStyle(.plain)
                         }
                     }
+                }
+
+                if showAhead(now: now, remaining: upcoming.filter { $0.kind != .task }.count) {
+                    AheadCard(brief: Brief.build(model: model, calendar: calendar, captures: captures,
+                                                 now: Calendar.current.date(byAdding: .day, value: 1, to: Calendar.current.startOfDay(for: now))!))
                 }
 
                 if showWrapUpEntry {
@@ -116,23 +167,38 @@ struct TodayScreen: View {
                             .frame(minHeight: 44)
                     }
                 }
+                Color.clear.frame(height: 72)   // room above the + button
             }
-        }
-        .refreshable { calendar.reload(); await model.refreshActive() }
-        .onAppear { calendar.reload() }
-        .sheet(item: $open) { ApprovalSheet(proposal: $0, actions: actions) }
-        .sheet(item: Binding(get: { openItem.map(IDBox.init) }, set: { openItem = $0?.id })) {
-            CaptureDetailSheet(store: captures, id: $0.id)
-        }
-        .sheet(isPresented: $showTriage) { TriageSheet(store: captures) }
-        .sheet(isPresented: $showParked) { ParkedSheet(store: captures) }
-        .sheet(isPresented: $showWrapUp) { WrapUpSheet(store: captures) }
-        .sheet(isPresented: $showLog) {
-            NavigationStack { AuditLogView(actions: actions) }.tint(Palette.accent).sensitive(.activity)
+            .padding(.horizontal, Space.l)
+            .padding(.top, Space.s)
         }
     }
 
     // MARK: pieces
+
+    private func rings(brief: Brief, now: Date) -> some View {
+        let oks = noda.approvals.count + waiting.count
+        let replies = noda.mail.count + noda.texts.count
+        let done = captures.doneOn(now).count
+        let due = captures.dueToday(now).filter { $0.status == .open }.count
+        return ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: Space.m) {
+                StatusRing(icon: Icon.approve, label: "OKs", value: oks, total: 0, tint: Palette.Block.approval,
+                           countsDown: true) { openTab(.noda) }
+                StatusRing(icon: Icon.reply, label: "Replies", value: replies, total: 0, tint: Palette.Block.home,
+                           countsDown: true) { openTab(.noda) }
+                StatusRing(icon: Icon.checkCircle, label: "Tasks", value: done, total: done + due, tint: Palette.Block.task,
+                           action: { if brief.unsorted > 0 { showTriage = true } })
+                if !home.devices.isEmpty {
+                    StatusRing(icon: Icon.devices, label: "Online", value: home.onlineCount, total: home.devices.count,
+                               tint: Palette.Block.calendar) { openTab(.home) }
+                }
+                StatusRing(icon: Icon.inbox, label: "Vault", value: vault.unread, total: 0, tint: Palette.accent,
+                           countsDown: true) { openTab(.vault) }
+            }
+            .padding(.vertical, 2)
+        }
+    }
 
     @ViewBuilder private var banners: some View {
         if let fs = model.freshStart {
@@ -176,32 +242,39 @@ struct TodayScreen: View {
         }
     }
 
-    @ViewBuilder private func planRow(_ line: Brief.Line) -> some View {
-        let time = line.allDay || line.time == nil ? "All day" : line.time!.formatted(date: .omitted, time: .shortened)
+    @ViewBuilder private func planRow(_ line: Brief.Line, now: Date) -> some View {
+        let color = PlanStyle.color(line.source)
         if line.kind == .task, let id = UUID(uuidString: String(line.id.dropFirst(4))),
            let item = captures.items.first(where: { $0.id == id }) {
-            CaptureRow(item: item, onToggle: { captures.setDone(id, item.status != .done) }, onOpen: { openItem = id })
-        } else {
-            HStack(alignment: .top, spacing: Space.m) {
-                Text(time).font(TypeScale.caption).foregroundColor(Palette.faint).monospacedDigit()
-                    .frame(width: 64, alignment: .leading)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(line.title).font(TypeScale.body).foregroundColor(Palette.text).fixedSize(horizontal: false, vertical: true)
-                    if let d = line.detail { Text(d).font(TypeScale.caption).foregroundColor(Palette.faint) }
-                }
-                Spacer(minLength: 0)
+            HStack(alignment: .top, spacing: 0) {
+                CaptureRow(item: item, onToggle: { captures.setDone(id, item.status != .done) }, onOpen: { openItem = id })
             }
-            .row()
+            .block(color)
+        } else {
+            let running = line.time.map { $0 <= now } ?? false && !line.allDay
+            VStack(alignment: .leading, spacing: 3) {
+                titleWithTag(line.title, tag: PlanStyle.tag(line.source))
+                    .fixedSize(horizontal: false, vertical: true)
+                if line.allDay || line.time == nil {
+                    Text("All day").font(TypeScale.body).foregroundColor(Palette.textDim)
+                } else if let t = line.time {
+                    (Text(Fmt.range(t, line.end) + ", ").foregroundColor(Palette.textDim)
+                     + Text(Fmt.relative(start: t, end: line.end, now: now)).foregroundColor(running ? Palette.accent : Palette.textDim))
+                        .font(TypeScale.body).monospacedDigit()
+                }
+                if let d = line.detail {
+                    Text(d).font(TypeScale.caption).foregroundColor(Palette.faint)
+                        .padding(.horizontal, Space.s).padding(.vertical, 2)
+                        .background(Capsule().fill(color.opacity(0.18)))
+                }
+            }
+            .block(color, lit: running)
+            .accessibilityElement(children: .combine)
         }
     }
 
-    private func pill(_ title: String, icon: String, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Label(title, systemImage: icon).font(TypeScale.caption).foregroundColor(Palette.text)
-                .padding(.horizontal, Space.m).frame(minHeight: 36)
-                .background(Capsule().fill(Palette.key))
-        }
-        .buttonStyle(.plain)
+    private func showAhead(now: Date, remaining: Int) -> Bool {
+        Calendar.current.component(.hour, from: now) >= 19 || remaining == 0
     }
 
     private var waiting: [Proposal] { actions.proposals.filter { !$0.remindOnly } }
@@ -222,7 +295,67 @@ struct TodayScreen: View {
         let until = notifier.stored.focusUntil.map { " until \($0.formatted(date: .omitted, time: .shortened))" } ?? ""
         return "Focus on\(until). \(held) held for later."
     }
+}
 
+/// Colour and #tag for each source of a plan line.
+enum PlanStyle {
+    static func color(_ s: Brief.Line.Source) -> Color {
+        switch s {
+        case .calendar: return Palette.Block.calendar
+        case .home: return Palette.Block.home
+        case .booking: return Palette.Block.booking
+        case .task: return Palette.Block.task
+        }
+    }
+    static func tag(_ s: Brief.Line.Source) -> String {
+        switch s { case .calendar: return "calendar"; case .home: return "home"; case .booking: return "booking"; case .task: return "task" }
+    }
+}
+
+/// Tomorrow, once today winds down: first start, counts, committed hours, or that it's empty.
+struct AheadCard: View {
+    let brief: Brief
+    var body: some View {
+        let timed = brief.timed
+        let first = timed.first?.time
+        let minutes = timed.reduce(0) { sum, l in
+            guard let a = l.time else { return sum }
+            return sum + Int(((l.end ?? a.addingTimeInterval(1800)).timeIntervalSince(a)) / 60)
+        }
+        let bookings = brief.plan.filter { $0.source == .booking }.count
+        VStack(alignment: .leading, spacing: Space.s) {
+            HStack(spacing: 6) {
+                Image(systemName: Icon.ahead).font(.system(.caption, weight: .semibold))
+                Text("Tomorrow").font(.system(.footnote, weight: .semibold))
+            }
+            .foregroundColor(Palette.now)
+            if brief.plan.isEmpty {
+                Text("Nothing planned yet.").font(TypeScale.title).foregroundColor(Palette.text)
+            } else {
+                if let first {
+                    (Text("Starts ").foregroundColor(Palette.textDim)
+                     + Text(first.formatted(date: .omitted, time: .shortened)).foregroundColor(Palette.text).bold())
+                        .font(TypeScale.title).monospacedDigit()
+                }
+                HStack(spacing: Space.m) {
+                    stat("\(brief.plan.filter { $0.kind == .event }.count)", "events")
+                    stat("\(brief.plan.filter { $0.kind == .task }.count)", "tasks")
+                    if bookings > 0 { stat("\(bookings)", bookings == 1 ? "session" : "sessions", tint: Palette.Block.booking) }
+                    if minutes > 0 { stat(Fmt.duration(minutes * 60), "booked") }
+                }
+            }
+        }
+        .padding(Space.m)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: Radius.row + 2, style: .continuous).fill(Palette.screen))
+        .overlay(RoundedRectangle(cornerRadius: Radius.row + 2, style: .continuous).stroke(Palette.now.opacity(0.35)))
+        .accessibilityElement(children: .combine)
+    }
+
+    private func stat(_ value: String, _ label: String, tint: Color = Palette.text) -> some View {
+        (Text(value).foregroundColor(tint).bold() + Text(" " + label).foregroundColor(Palette.faint))
+            .font(TypeScale.caption).monospacedDigit()
+    }
 }
 
 struct ProposalRow: View {

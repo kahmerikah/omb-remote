@@ -1,25 +1,36 @@
 import SwiftUI
 import UIKit
 
-// $ØMB design system. Every color, size, radius and icon in the app comes from here.
-// Palette matches the Vault web console (oxblood / brick / sand / gold).
+// NODA design system. Every color, size, radius and icon in the app comes from here.
+// Glance redesign (see docs/cleanroom-dayglance-spec.md): a dark slate base, blue for selection,
+// orange for "now" and the brand, and one colour per kind of block.
 
 // Built in OKLCH, so equal steps in lightness look equal. Depth is a lighter surface, never a shadow.
 enum Palette {
-    static let shell    = Color(l: 0.130, c: 0.016, h: 28)   // behind everything
-    static let lcd      = Color(l: 0.105, c: 0.012, h: 28)
-    static let screen   = Color(l: 0.172, c: 0.024, h: 28)   // the "glass"
-    static let panel    = Color(l: 0.214, c: 0.030, h: 28)   // fields on the glass
-    static let key      = Color(l: 0.256, c: 0.036, h: 28)   // keys, and a row you act on
-    static let keyDown  = Color(l: 0.193, c: 0.027, h: 28)
-    static let line     = Color(l: 0.720, c: 0.110, h: 36).opacity(0.18)   // see-through, so it sits on any surface
-    static let accent   = Color(l: 0.680, c: 0.165, h: 33)   // one accent: action + selection
-    static let gold     = Color(l: 0.800, c: 0.130, h: 82)   // pending / attention
-    static let ok       = Color(l: 0.770, c: 0.095, h: 130)
-    static let danger   = Color(l: 0.700, c: 0.175, h: 25)
-    static let text     = Color(l: 0.925, c: 0.028, h: 70)
-    static let textDim  = Color(l: 0.805, c: 0.050, h: 62)
-    static let faint    = Color(l: 0.680, c: 0.045, h: 52)   // secondary text, at least 4.5:1 on a key
+    static let shell    = Color(l: 0.165, c: 0.026, h: 262)   // the page
+    static let lcd      = Color(l: 0.145, c: 0.022, h: 262)   // header and tab bar
+    static let screen   = Color(l: 0.200, c: 0.030, h: 262)   // cards
+    static let panel    = Color(l: 0.235, c: 0.034, h: 262)   // fields, tinted groups
+    static let key      = Color(l: 0.270, c: 0.036, h: 262)   // keys, and a row you act on
+    static let keyDown  = Color(l: 0.215, c: 0.030, h: 262)
+    static let line     = Color(l: 0.850, c: 0.030, h: 262).opacity(0.13)   // see-through, so it sits on any surface
+    static let accent   = Color(l: 0.690, c: 0.150, h: 258)   // selection and the primary action
+    static let now      = Color(l: 0.745, c: 0.165, h: 58)    // the brand, and whatever is happening now
+    static let gold     = Color(l: 0.820, c: 0.130, h: 85)    // pending / attention / overdue (never red)
+    static let ok       = Color(l: 0.770, c: 0.150, h: 152)
+    static let danger   = Color(l: 0.660, c: 0.190, h: 25)
+    static let text     = Color(l: 0.960, c: 0.010, h: 262)
+    static let textDim  = Color(l: 0.835, c: 0.020, h: 262)
+    static let faint    = Color(l: 0.700, c: 0.028, h: 262)   // secondary text, at least 4.5:1 on a key
+
+    /// One colour per kind of block, so a glance at the left bar says where something came from.
+    enum Block {
+        static let calendar = Color(l: 0.640, c: 0.150, h: 275)   // indigo: your iPhone calendar
+        static let home     = Color(l: 0.660, c: 0.150, h: 305)   // violet: hub events
+        static let booking  = Color(l: 0.760, c: 0.140, h: 70)    // amber: photo sessions
+        static let task     = Color(l: 0.720, c: 0.120, h: 185)   // teal: your captures
+        static let approval = Color(l: 0.700, c: 0.170, h: 45)    // orange: waiting for your OK
+    }
 }
 
 enum Space {
@@ -76,6 +87,11 @@ enum Icon {
     static let pair = "qrcode.viewfinder"
     static let tailnet = "network"
     static let today = "sun.max"
+    static let glance = "eye"
+    static let dial = "clock"
+    static let crew = "person.3"
+    static let reply = "arrowshape.turn.up.left"
+    static let ahead = "binoculars"
     static let bookings = "camera"
     static let approve = "hand.raised"
     static let checklist = "checklist.unchecked"
@@ -355,5 +371,178 @@ enum Fmt {
         guard var s, !s.isEmpty else { return nil }
         if !(s.hasSuffix("Z") || s.contains("+") || s.dropFirst(10).contains("-")) { s += "Z" }
         return isoFrac.date(from: s) ?? iso.date(from: s)
+    }
+}
+
+
+// MARK: - Glance pieces
+
+/// The wordmark: a light serif "no" and a bold orange "DA". System serif (New York), so no font files ship.
+struct Wordmark: View {
+    var size: CGFloat = 26
+    var body: some View {
+        (Text("no").font(.system(size: size, weight: .regular, design: .serif)).foregroundColor(Palette.text)
+         + Text("DA").font(.system(size: size, weight: .bold, design: .serif)).foregroundColor(Palette.now))
+            .accessibilityLabel("NODA")
+    }
+}
+
+/// A progress ring with an icon in the middle and "done/total" under it. A full ring gets a check badge.
+struct StatusRing: View {
+    let icon: String
+    let label: String
+    let value: Int
+    let total: Int
+    var tint: Color = Palette.accent
+    /// When true the ring fills as the count goes *down* (e.g. approvals still waiting).
+    var countsDown = false
+    var action: (() -> Void)? = nil
+
+    /// A count-down ring with no total (a queue) closes as the queue empties: 1 left is half, 3 left a quarter.
+    private var fraction: Double {
+        if countsDown && total == 0 { return 1 / Double(value + 1) }
+        guard total > 0 else { return 0 }
+        let f = Double(value) / Double(total)
+        return min(max(countsDown ? 1 - f : f, 0), 1)
+    }
+    private var complete: Bool { countsDown ? value == 0 : (total > 0 && value >= total) }
+
+    var body: some View {
+        Button { Haptics.tap(); action?() } label: {
+            VStack(spacing: 4) {
+                ZStack {
+                    Circle().stroke(Palette.key, lineWidth: 4)
+                    Circle().trim(from: 0, to: fraction)
+                        .stroke(complete ? Palette.ok : tint, style: StrokeStyle(lineWidth: 4, lineCap: .round))
+                        .rotationEffect(.degrees(-90))
+                    Image(systemName: icon).font(.system(.callout, weight: .semibold))
+                        .foregroundColor(complete ? Palette.ok : tint)
+                }
+                .frame(width: 46, height: 46)
+                .overlay(alignment: .bottomTrailing) {
+                    if complete {
+                        Image(systemName: "checkmark").font(.system(size: 8, weight: .heavy))
+                            .foregroundColor(Palette.shell)
+                            .frame(width: 16, height: 16)
+                            .background(Circle().fill(Palette.ok))
+                            .overlay(Circle().stroke(Palette.shell, lineWidth: 2))
+                            .offset(x: 3, y: 3)
+                    }
+                }
+                Text(total > 0 ? "\(value)/\(total)" : "\(value)")
+                    .font(TypeScale.caption).monospacedDigit().foregroundColor(Palette.textDim)
+                Text(label).font(.system(.caption2, weight: .medium)).foregroundColor(Palette.faint)
+                    .lineLimit(1).minimumScaleFactor(0.8)
+            }
+            .frame(minWidth: 56)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(action == nil)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(label), \(value)\(total > 0 ? " of \(total)" : "")")
+    }
+}
+
+/// An agenda block in a list: a coloured bar on the left edge, then whatever the row holds.
+struct BlockRow: ViewModifier {
+    let color: Color
+    var lit = false
+    func body(content: Content) -> some View {
+        HStack(alignment: .top, spacing: Space.m) {
+            RoundedRectangle(cornerRadius: 2, style: .continuous).fill(color).frame(width: 4)
+            content.frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(.vertical, Space.s + 2)
+        .padding(.horizontal, lit ? Space.s : 0)
+        .background(RoundedRectangle(cornerRadius: Radius.row, style: .continuous)
+            .fill(lit ? Palette.screen : Color.clear))
+        .contentShape(Rectangle())
+    }
+}
+
+extension View {
+    func block(_ color: Color, lit: Bool = false) -> some View { modifier(BlockRow(color: color, lit: lit)) }
+}
+
+/// "Title #tag": the tag sits after the title in bold italic, a step dimmer.
+func titleWithTag(_ title: String, tag: String?) -> Text {
+    var t = Text(title).font(TypeScale.title).foregroundColor(Palette.text)
+    if let tag { t = t + Text("  #" + tag).font(.system(.footnote, weight: .bold).italic()).foregroundColor(Palette.faint) }
+    return t
+}
+
+/// A tinted group with a small icon header: what dayGLANCE calls a frame, used here for "Waiting for you",
+/// "Overdue" and "Heads-up". Rows inside stay plain, so boxes never nest more than once.
+struct TintGroup<Content: View>: View {
+    let icon: String
+    let title: String
+    var detail: String? = nil
+    var tint: Color = Palette.accent
+    @ViewBuilder var content: Content
+    var body: some View {
+        VStack(alignment: .leading, spacing: Space.xs) {
+            HStack(spacing: 6) {
+                Image(systemName: icon).font(.system(.caption, weight: .semibold))
+                Text(title).font(.system(.footnote, weight: .semibold))
+                if let detail { Text(detail).font(TypeScale.caption).foregroundColor(Palette.faint).monospacedDigit() }
+                Spacer(minLength: 0)
+            }
+            .foregroundColor(tint)
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isHeader)
+            content
+        }
+        .padding(Space.m)
+        .background(RoundedRectangle(cornerRadius: Radius.row + 2, style: .continuous).fill(tint.opacity(0.07)))
+        .overlay(alignment: .leading) {
+            UnevenRoundedRectangle(topLeadingRadius: Radius.row + 2, bottomLeadingRadius: Radius.row + 2, style: .continuous)
+                .fill(tint.opacity(0.55)).frame(width: 3)
+        }
+        .clipShape(RoundedRectangle(cornerRadius: Radius.row + 2, style: .continuous))
+    }
+}
+
+/// Small rounded label: "9:30  Standup" in the routines style, or a count you can tap.
+struct Pill: View {
+    let text: String
+    var icon: String? = nil
+    var tint: Color = Palette.Block.task
+    var action: (() -> Void)? = nil
+    var body: some View {
+        Button { action?() } label: {
+            HStack(spacing: 5) {
+                if let icon { Image(systemName: icon).font(.system(.caption2, weight: .semibold)) }
+                Text(text).font(TypeScale.caption).monospacedDigit().lineLimit(1)
+            }
+            .foregroundColor(Palette.text)
+            .padding(.horizontal, Space.m).frame(minHeight: 32)
+            .background(Capsule().fill(tint.opacity(0.28)))
+            .overlay(Capsule().stroke(tint.opacity(0.45)))
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .disabled(action == nil)
+    }
+}
+
+extension Fmt {
+    /// "in 40 min", "in 2h 5m", "In progress · 25m left", "ended".
+    static func relative(start: Date, end: Date?, now: Date = Date()) -> String {
+        if start > now {
+            let m = Int(start.timeIntervalSince(now) / 60) + 1
+            return m < 60 ? "in \(m) min" : "in " + duration(m * 60)
+        }
+        if let end, end > now {
+            return "In progress · " + duration(Int(end.timeIntervalSince(now)) + 59) + " left"
+        }
+        return "ended"
+    }
+
+    static func range(_ start: Date, _ end: Date?) -> String {
+        let s = start.formatted(date: .omitted, time: .shortened)
+        guard let end, end > start else { return s }
+        return s + " – " + end.formatted(date: .omitted, time: .shortened)
     }
 }
