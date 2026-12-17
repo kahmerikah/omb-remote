@@ -152,7 +152,7 @@ struct TodayScreen: View {
                     }
                 }
 
-                if showAhead(now: now, remaining: upcoming.filter { $0.kind != .task }.count) {
+                if (isToday && showAhead(now: now, remaining: agenda.filter { $0.kind != .task }.count)) {
                     AheadCard(brief: Brief.build(model: model, calendar: calendar, captures: captures,
                                                  now: Calendar.current.date(byAdding: .day, value: 1, to: Calendar.current.startOfDay(for: now))!))
                 }
