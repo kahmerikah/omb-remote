@@ -19,6 +19,9 @@ struct TodayScreen: View {
     @State private var showTriage = false
     @State private var showParked = false
     @State private var showWrapUp = false
+    @State private var selectedDay: Date?
+    @State private var shownMonth: Date?
+    @State private var busyDays: Set<String> = []
     @ObservedObject private var notifier = Notifier.shared
 
     var body: some View {
@@ -41,10 +44,14 @@ struct TodayScreen: View {
 
     private func content(now: Date) -> some View {
         let brief = Brief.build(model: model, calendar: calendar, captures: captures, now: now)
-        let upcoming = brief.plan.filter { l in
+        let day = selectedDay.map { Calendar.current.startOfDay(for: $0) } ?? Calendar.current.startOfDay(for: now)
+        let isToday = Calendar.current.isDate(day, inSameDayAs: now)
+        let dayBrief = isToday ? brief : Brief.build(model: model, calendar: calendar, captures: captures,
+                                                      now: day.addingTimeInterval(12 * 3600))
+        let agenda = isToday ? brief.plan.filter { l in
             guard let t = l.time, !l.allDay else { return true }
             return (l.end ?? t.addingTimeInterval(1800)) > now || l.kind == .task
-        }
+        } : dayBrief.plan
         let free = brief.freeMinutes(on: now, from: now)
         return ScrollView {
             VStack(alignment: .leading, spacing: Space.l) {
@@ -56,10 +63,6 @@ struct TodayScreen: View {
                 }
                 .accessibilityElement(children: .combine)
 
-                rings(brief: brief, now: now)
-
-                CrewRoster(job: noda.job)
-
                 banners
 
                 if !waiting.isEmpty {
@@ -70,40 +73,46 @@ struct TodayScreen: View {
                     }
                 }
 
+                // Calendar: the month, then the chosen day's agenda.
+                MonthCalendar(selected: Binding(get: { day }, set: { d in
+                                  selectedDay = Calendar.current.isDateInToday(d) ? nil : d }),
+                              month: $shownMonth, now: now, busy: busyDays)
+                    .onAppear { refreshBusy() }
+                    .onChange(of: shownMonth) { _ in refreshBusy() }
+                    .onChange(of: captures.items) { _ in refreshBusy() }
+                    .onChange(of: calendar.today) { _ in refreshBusy() }
+
                 VStack(alignment: .leading, spacing: 0) {
-                    if upcoming.isEmpty {
-                        Text(brief.plan.isEmpty
-                             ? (calendar.allowed ? "Nothing scheduled. Capture something with +." : "Nothing dated for today yet.")
+                    HStack {
+                        Text(isToday ? "Today" : day.formatted(.dateTime.weekday(.wide).month(.abbreviated).day()))
+                            .font(TypeScale.title).foregroundColor(Palette.textDim)
+                            .accessibilityAddTraits(.isHeader)
+                        Spacer()
+                        if !isToday {
+                            Button("Back to today") { Haptics.tap(); selectedDay = nil; shownMonth = nil }
+                                .font(TypeScale.caption).foregroundColor(Palette.accent).frame(minHeight: 32)
+                        }
+                    }
+                    if agenda.isEmpty {
+                        Text(dayBrief.plan.isEmpty
+                             ? (calendar.allowed ? "Nothing on the calendar." : "Nothing dated for this day yet.")
                              : "That's everything for today.")
                             .font(TypeScale.body).foregroundColor(Palette.faint).padding(.vertical, Space.s)
                     }
-                    ForEach(upcoming) { line in planRow(line, now: now) }
+                    ForEach(agenda) { line in planRow(line, now: now) }
                     if calendar.access == .notDetermined {
-                        Button { Task { await calendar.requestAccess() } } label: {
+                        Button { Task { await calendar.requestAccess(); refreshBusy() } } label: {
                             Label("Show my calendar here", systemImage: Icon.agenda)
                         }
                         .font(TypeScale.body).foregroundColor(Palette.accent).frame(minHeight: 44)
                     }
                 }
 
-                if !brief.topTasks.isEmpty {
-                    ScreenSection(title: brief.firstTask != nil ? "Start with" : "Top tasks") {
-                        ForEach(brief.topTasks) { item in
-                            CaptureRow(item: item, onToggle: { captures.setDone(item.id, true) }, onOpen: { openItem = item.id })
-                        }
-                    }
-                }
+                TodoList(captures: captures, now: now, openItem: { openItem = $0 })
 
-                if !brief.overdue.isEmpty {
-                    TintGroup(icon: "clock.badge.exclamationmark", title: "Overdue", detail: "\(brief.overdue.count)", tint: Palette.gold) {
-                        ForEach(brief.overdue.prefix(5)) { item in
-                            CaptureRow(item: item, onToggle: { captures.setDone(item.id, true) }, onOpen: { openItem = item.id })
-                        }
-                        if brief.overdue.count > 5 {
-                            Text("and \(brief.overdue.count - 5) more").font(TypeScale.caption).foregroundColor(Palette.faint)
-                        }
-                    }
-                }
+                rings(brief: brief, now: now)
+
+                CrewRoster(job: noda.job)
 
                 if brief.unsorted > 0 || !captures.parked.isEmpty {
                     ScrollView(.horizontal, showsIndicators: false) {
@@ -175,6 +184,18 @@ struct TodayScreen: View {
     }
 
     // MARK: pieces
+
+    /// Days of the shown month (plus the edges of the grid) that have something on them.
+    private func refreshBusy() {
+        let cal = Calendar.current
+        let month = cal.dateInterval(of: .month, for: shownMonth ?? Date())?.start ?? cal.startOfDay(for: Date())
+        let start = cal.date(byAdding: .day, value: -7, to: month)!
+        var days = calendar.busyDays(from: start, days: 49)
+        for e in model.home.events { if let d = e.date { days.insert(CaptureStore.key(d)) } }
+        for b in model.bookings.bookings where b.isOpen { if let d = b.startDate { days.insert(CaptureStore.key(d)) } }
+        for c in captures.items where c.status == .open { if let d = c.due { days.insert(CaptureStore.key(d)) } }
+        busyDays = days
+    }
 
     private func rings(brief: Brief, now: Date) -> some View {
         let oks = noda.approvals.count + waiting.count

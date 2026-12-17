@@ -45,7 +45,7 @@ targets:
         NSSpeechRecognitionUsageDescription: "Voice notes are transcribed on this iPhone. Nothing you say is sent to a server."
         NSCameraUsageDescription: "NODA uses the camera to scan documents and receipts you choose to capture."
         NSPhotoLibraryUsageDescription: "NODA adds photos you pick to a capture."
-        NSCalendarsFullAccessUsageDescription: "NODA reads today's events to build your morning brief. It never changes your calendar without asking."
+        NSCalendarsFullAccessUsageDescription: "NODA shows your calendar on Glance and adds the events you ask Noda for. It never changes or deletes events on its own."
         # Plain http is allowed only for *.ts.net (tailnet traffic is already WireGuard-encrypted).
         # The app also refuses http for any host outside the tailnet. Everything else must be https.
         NSAppTransportSecurity:

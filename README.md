@@ -9,9 +9,9 @@ screens on underlined tabs at the top.
 
 | Tab | Screen |
 | --- | --- |
-| **Glance** | Status rings (OKs waiting, replies owed, tasks done, devices online, Vault unread), the crew, today's plan as colour-coded blocks with "in 40 min" / "25m left", what's waiting for you, overdue, heads-up, and tomorrow after 7 pm |
+| **Glance** | A month calendar (dots on busy days, tap a day for its agenda), your to-do list with an add box, then status rings (OKs waiting, replies owed, tasks done, devices online, Vault unread), the crew, today's plan as colour-coded blocks with "in 40 min" / "25m left", what's waiting for you, overdue, heads-up, and tomorrow after 7 pm |
 | **Day dial** (top right) | The day as a 24-hour dial: blocks as arcs, an orange hand for now, the running block in the centre, four corner counts, booked and free time. Swipe for other days |
-| **Noda** | Talk to Noda, approve what it asks for, and open the pictures and files it makes |
+| **Noda** | Talk to Noda, approve what it asks for, and open the pictures and files it makes. "Add … to my calendar", "schedule …", "add … to my to-do list" and "remind me to …" are done on the phone right away (the event goes on your iPhone's default calendar), so they never reach the hub's device commands |
 | **Home** → Devices | Lights on/off, TVs (power, opens the remote), other things on the network |
 | **Home** → Remote | D-pad, OK, back, home, play, volume, mute for Roku and Sony BRAVIA |
 | **Home** → List | The shared shopping list |

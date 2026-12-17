@@ -10,7 +10,8 @@ struct NodaScreen: View {
     @State private var showMail = false
     @State private var showTexts = false
 
-    private let ideas = ["What's on right now?", "Any new devices?", "Read me the digest", "Safety checklist"]
+    private let ideas = ["What's on right now?", "Add dentist to my calendar tomorrow at 3pm", "Add milk to my to-do list",
+                         "Read me the digest"]
 
     var body: some View {
         VStack(spacing: Space.m) {
