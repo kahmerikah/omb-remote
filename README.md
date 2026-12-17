@@ -1,12 +1,17 @@
 # NODA
 
 NODA (formerly $ØMB Remote) is the phone side of Noda, your home assistant, and the way into your $ØMB **Home** hub (the Vault backend running on your PC) and your cloud **Vault**,
-reached over your Tailscale network. Laid out like a PDA / universal remote: a status LCD on top, the screen in
-the middle, and one row of keys under your thumb. Home and Vault keep their screens on a strip at the top.
+reached over your Tailscale network. Laid out for a glance (design inspired by
+[dayGLANCE](https://github.com/krelltunez/dayGLANCE), MIT; see the cleanroom spec in
+[docs/cleanroom-dayglance-spec.md](docs/cleanroom-dayglance-spec.md)): the wordmark and a one-line connection
+status on top, your day in the middle, and a tab bar with a raised + under your thumb. Home and Vault keep their
+screens on underlined tabs at the top.
 
-| Key | Screen |
+| Tab | Screen |
 | --- | --- |
-| **Noda** | Talk to Noda, approve what it asks for, and open the pictures and files it makes |
+| **Glance** | A month calendar (dots on busy days, tap a day for its agenda), your to-do list with an add box, then status rings (OKs waiting, replies owed, tasks done, devices online, Vault unread), the crew, today's plan as colour-coded blocks with "in 40 min" / "25m left", what's waiting for you, overdue, heads-up, and tomorrow after 7 pm |
+| **Day dial** (top right) | The day as a 24-hour dial: blocks as arcs, an orange hand for now, the running block in the centre, four corner counts, booked and free time. Swipe for other days |
+| **Noda** | Talk to Noda, approve what it asks for, and open the pictures and files it makes. "Add … to my calendar", "schedule …", "add … to my to-do list" and "remind me to …" are done on the phone right away (the event goes on your iPhone's default calendar), so they never reach the hub's device commands |
 | **Home** → Devices | Lights on/off, TVs (power, opens the remote), other things on the network |
 | **Home** → Remote | D-pad, OK, back, home, play, volume, mute for Roku and Sony BRAVIA |
 | **Home** → List | The shared shopping list |
@@ -146,12 +151,30 @@ with the server's host name, so a signature can't be replayed or used against an
 | Network flips (Wi-Fi ⇄ cellular) | The built-in Tailscale node reconnects; the LCD shows CONNECTING, then the tailnet address. |
 | A retried power command | Power is always sent as explicit on/off, never toggle, so a retry can't flip it back. |
 
+## Crew
+
+Noda coordinates six crew members on the hub. The Glance screen shows them in a row and lights the one on the
+current job (read from the job's step, old role words still match).
+
+| Member | Role |
+| --- | --- |
+| **Noda** | Coordinator |
+| **H.E.A.R.T.H.** | Home |
+| **C.A.L.L.** | Social |
+| **W.A.R.D.** | Security |
+| **T.I.N.K.E.R.** | Files |
+| **F.O.R.G.E.** | Coder |
+| **S.C.O.U.T.** | Research |
+
 ## Design system
 
-All tokens live in `App/Core/Theme.swift`: one palette (the Vault's oxblood theme, one accent), a spacing scale,
-nested radii computed as inner = outer − padding, a type scale with tabular numbers for anything that changes, and
-one `Icon` table so every symbol has the same weight. Monospace is only used on the LCD. Loading states are
-skeleton rows plus the LCD sweep; actions confirm with a green flash and haptic, or a red shake.
+All tokens live in `App/Core/Theme.swift`, built in OKLCH: a dark slate base, blue for selection and the primary
+action, orange for the brand and for "now", gold for attention (overdue is never red), and one colour per kind of
+block (calendar indigo, hub violet, bookings amber, tasks teal, approvals orange). A spacing scale, nested radii
+computed as inner = outer − padding, a type scale with tabular numbers for anything that changes, the system serif
+only for the wordmark, dates and the dial, and one `Icon` table so every symbol has the same weight. Monospace is
+only used on the status line. Shared pieces: `StatusRing`, `BlockRow` (`.block(color)`), `TintGroup`, `Pill`,
+`Wordmark`. The look follows a cleanroom study of dayGLANCE; no code, fonts, images or colour values were copied.
 
 ## Build locally (on a Mac)
 

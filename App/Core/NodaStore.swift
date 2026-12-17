@@ -166,6 +166,13 @@ final class NodaStore: ObservableObject {
     func ask(_ text: String) async {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty, !thinking else { return }
+        // Calendar and to-do requests are done right here on the phone, so they never reach the hub's device
+        // commands (which once answered "add … to my calendar" with a TV's state).
+        if let intent = PhoneIntent.parse(t) {
+            lines.append(NodaLine(id: UUID().uuidString, mine: true, text: t))
+            lines.append(NodaLine(id: UUID().uuidString, mine: false, text: await PhoneActions.run(intent)))
+            return
+        }
         let g = generation
         lines.append(NodaLine(id: UUID().uuidString, mine: true, text: t))
         thinking = true

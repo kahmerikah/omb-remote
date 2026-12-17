@@ -54,6 +54,15 @@ final class CaptureStore: ObservableObject {
         return item
     }
 
+    /// A task with its date already known (from a Noda request the phone handled).
+    @discardableResult
+    func addTask(_ title: String, due: Date?, hasTime: Bool, minutes: Int?, source: String) -> CaptureItem {
+        let item = CaptureItem(text: title, kind: .task, due: due, hasTime: hasTime, durationMinutes: minutes, source: source)
+        items.insert(item, at: 0)
+        save()
+        return item
+    }
+
     /// One unsorted item per line.
     func addDump(_ raw: String, source: String) -> Int {
         let lines = CaptureParser.splitDump(raw)

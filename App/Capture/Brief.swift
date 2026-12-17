@@ -6,12 +6,16 @@ import TrustKit
 struct Brief {
     struct Line: Identifiable, Hashable {
         enum Kind { case event, task, approval, alert }
+        /// Where it came from: sets the block colour and the #tag.
+        enum Source: String { case calendar, home, booking, task }
         let id: String
         let kind: Kind
         let time: Date?
         let allDay: Bool
         let title: String
         let detail: String?
+        var end: Date? = nil
+        var source: Source = .calendar
     }
 
     var plan: [Line] = []            // fixed events and dated captures, in time order
@@ -28,20 +32,24 @@ struct Brief {
         let events = Calendar.current.isDateInToday(now) ? calendar.today : calendar.events(on: now)
         var lines: [Line] = events.map {
             Line(id: "cal.\($0.id)", kind: .event, time: $0.start, allDay: $0.allDay, title: $0.title,
-                 detail: $0.location?.isEmpty == false ? $0.location : nil)
+                 detail: $0.location?.isEmpty == false ? $0.location : nil, end: $0.end, source: .calendar)
         }
         for e in model?.home.events ?? [] {
             guard let d = e.date, Calendar.current.isDate(d, inSameDayAs: now) else { continue }
             if lines.contains(where: { $0.title == e.title && $0.time.map { abs($0.timeIntervalSince(d)) < 60 } == true }) { continue }
-            lines.append(Line(id: "hub.\(e.id)", kind: .event, time: d, allDay: false, title: e.title, detail: e.location))
+            lines.append(Line(id: "hub.\(e.id)", kind: .event, time: d, allDay: e.allDay ?? false, title: e.title,
+                              detail: e.location, end: d.addingTimeInterval(3600), source: .home))
         }
         for s in model?.bookings.on(now).filter(\.isOpen) ?? [] {
             lines.append(Line(id: "book.\(s.id)", kind: .event, time: s.startDate, allDay: false,
-                              title: "\(s.title): \(s.name)", detail: s.status == "pending" ? "Not confirmed yet" : nil))
+                              title: "\(s.title): \(s.name)", detail: s.status == "pending" ? "Not confirmed yet" : nil,
+                              end: s.endDate, source: .booking))
         }
         for c in captures.dueToday(now) {
             lines.append(Line(id: "cap.\(c.id)", kind: .task, time: c.hasTime ? c.due : nil, allDay: !c.hasTime,
-                              title: c.text, detail: c.durationMinutes.map { Fmt.duration($0 * 60) }))
+                              title: c.text, detail: c.durationMinutes.map { Fmt.duration($0 * 60) },
+                              end: c.hasTime ? c.due.map { $0.addingTimeInterval(Double(c.durationMinutes ?? 30) * 60) } : nil,
+                              source: .task))
         }
         b.plan = lines.sorted { a, b in
             switch (a.time, b.time) {
@@ -69,6 +77,40 @@ struct Brief {
             run.ok ? "\(run.title) hasn't updated since \(Fmt.ago(run.lastOK, now: now))" : "\(run.title) failed last time"
         }
         return b
+    }
+
+    /// Timed blocks only (what goes on the dial and counts against free time).
+    var timed: [Line] { plan.filter { !$0.allDay && $0.time != nil } }
+
+    /// Minutes of the waking day (7:00 to 22:00) not covered by a timed block.
+    func freeMinutes(on day: Date, from: Date? = nil) -> Int {
+        let cal = Calendar.current
+        let start = cal.startOfDay(for: day)
+        var lo = start.addingTimeInterval(7 * 3600)
+        let hi = start.addingTimeInterval(22 * 3600)
+        if let from, from > lo { lo = from }
+        guard hi > lo else { return 0 }
+        let spans = timed.compactMap { l -> (Date, Date)? in
+            guard let a = l.time else { return nil }
+            let b = l.end ?? a.addingTimeInterval(1800)
+            return (max(a, lo), min(b, hi))
+        }.filter { $0.0 < $0.1 }.sorted { $0.0 < $1.0 }
+        var busy: TimeInterval = 0
+        var cursor = lo
+        for (a, b) in spans where b > cursor {
+            busy += b.timeIntervalSince(max(a, cursor))
+            cursor = b
+        }
+        return max(0, Int((hi.timeIntervalSince(lo) - busy) / 60))
+    }
+
+    /// What's running now, else the next thing coming up today.
+    func current(now: Date = Date()) -> Line? {
+        let t = timed
+        if let running = t.last(where: { ($0.time ?? now) <= now && ($0.end ?? $0.time!.addingTimeInterval(1800)) > now }) {
+            return running
+        }
+        return t.first(where: { ($0.time ?? now) > now })
     }
 
     /// "3 events · 2 tasks · 1 to approve"

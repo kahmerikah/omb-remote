@@ -33,6 +33,46 @@ final class CalendarReader: ObservableObject {
         today = events(on: day)
     }
 
+    /// Puts an event on the iPhone's default calendar. You asked for it in words, so it runs without a prompt;
+    /// returns nil when calendar access is off or saving failed.
+    func add(title: String, start: Date, hasTime: Bool, minutes: Int) async -> Event? {
+        if access == .notDetermined { await requestAccess() }
+        guard allowed, let cal = store.defaultCalendarForNewEvents else { return nil }
+        let e = EKEvent(eventStore: store)
+        e.calendar = cal
+        e.title = title
+        e.isAllDay = !hasTime
+        e.startDate = hasTime ? start : Calendar.current.startOfDay(for: start)
+        e.endDate = hasTime ? start.addingTimeInterval(Double(max(minutes, 5)) * 60)
+                            : Calendar.current.date(byAdding: .day, value: 1, to: Calendar.current.startOfDay(for: start))!
+        do { try store.save(e, span: .thisEvent, commit: true) } catch { return nil }
+        reload()
+        return Event(id: e.eventIdentifier ?? UUID().uuidString, title: title, start: e.startDate, end: e.endDate,
+                     allDay: e.isAllDay, location: nil, calendar: cal.title)
+    }
+
+    /// Takes back an event this app just added (the Undo on Noda's reply).
+    func remove(id: String) -> Bool {
+        guard allowed, let e = store.event(withIdentifier: id) else { return false }
+        do { try store.remove(e, span: .thisEvent, commit: true) } catch { return false }
+        reload()
+        return true
+    }
+
+    /// Days in a range that have at least one event, for the dots on the month calendar.
+    func busyDays(from start: Date, days: Int) -> Set<String> {
+        guard allowed, days > 0 else { return [] }
+        let end = Calendar.current.date(byAdding: .day, value: days, to: start)!
+        let pred = store.predicateForEvents(withStart: start, end: end, calendars: nil)
+        var out = Set<String>()
+        for e in store.events(matching: pred) where e.status != .canceled {
+            var d = Calendar.current.startOfDay(for: max(e.startDate, start))
+            let last = min(e.endDate.addingTimeInterval(-1), end)
+            while d <= last { out.insert(CaptureStore.key(d)); d = Calendar.current.date(byAdding: .day, value: 1, to: d)! }
+        }
+        return out
+    }
+
     /// Any day's events (the morning notification is scheduled the evening before).
     func events(on day: Date) -> [Event] {
         guard allowed else { return [] }

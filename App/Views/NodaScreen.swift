@@ -10,7 +10,8 @@ struct NodaScreen: View {
     @State private var showMail = false
     @State private var showTexts = false
 
-    private let ideas = ["What's on right now?", "Any new devices?", "Read me the digest", "Safety checklist"]
+    private let ideas = ["What's on right now?", "Add dentist to my calendar tomorrow at 3pm", "Add milk to my to-do list",
+                         "Read me the digest"]
 
     var body: some View {
         VStack(spacing: Space.m) {
@@ -97,7 +98,7 @@ struct NodaScreen: View {
                         Text("Thinking").font(TypeScale.body).foregroundColor(Palette.faint).transition(.opacity)
                     }
                     if let job = store.job {
-                        Text("Your team is working on “\(job.goal)”. Now: \(job.step ?? "lead").")
+                        Text("\(CrewMember.on(step: job.step)?.name ?? "Noda") is on “\(job.goal)”. Now: \(job.step ?? "planning").")
                             .font(TypeScale.body).foregroundColor(Palette.faint).transition(.opacity)
                     }
                     Color.clear.frame(height: 1).id("end")
