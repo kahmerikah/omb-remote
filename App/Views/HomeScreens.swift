@@ -49,7 +49,7 @@ struct DevicesScreen: View {
                         }
                     }
                     if !store.others.isEmpty {
-                        DisclosureGroup(isExpanded: $showNetwork) {
+                        DisclosureGroup(isExpanded: $showNetwork.animation(Motion.enter)) {
                             VStack(spacing: Space.s) {
                                 ForEach(store.others) { d in NetworkRow(store: store, device: d) }
                             }
@@ -259,6 +259,7 @@ struct RemoteScreen: View {
                             }
                         }
                     }
+                    .edgeFade()
                 }
                 HStack {
                     ScreenHeadline(text: device.name, detail: device.online ? (device.isOn ? "On" : "Standby") : "Offline")

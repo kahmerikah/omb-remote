@@ -107,6 +107,7 @@ struct CaptureDetailSheet: View {
                                         }
                                     }
                                 }
+                                .edgeFade()
                             }
                         }
                         if let detail = item.detail, !detail.isEmpty {

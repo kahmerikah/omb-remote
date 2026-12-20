@@ -21,6 +21,7 @@ struct OMBRemoteApp: App {
                 .environmentObject(model.lock)
                 .environmentObject(model.tailnet)
                 .preferredColorScheme(.dark)
+                .toggleStyle(SquashToggleStyle())
                 .onOpenURL { model.open($0) }
         }
         .onChange(of: scenePhase) { phase in

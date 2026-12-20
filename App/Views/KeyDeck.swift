@@ -46,6 +46,8 @@ struct TabBar: View {
                             Text(count > 99 ? "99+" : "\(count)")
                                 .font(.system(size: 10, weight: .bold)).monospacedDigit()
                                 .foregroundColor(Palette.shell)
+                                .contentTransition(.numericText()).animation(Motion.pop, value: count)
+                                .transition(.scale(scale: 0.6).combined(with: .opacity).animation(Motion.pop))
                                 .padding(.horizontal, 5).padding(.vertical, 1)
                                 .background(Capsule().fill(Palette.accent))
                                 .overlay(Capsule().stroke(Palette.lcd, lineWidth: 1.5))
@@ -87,22 +89,23 @@ struct SectionStrip<M: CaseIterable & Identifiable & Equatable>: View where M.Al
     let title: KeyPath<M, String>
     let icon: KeyPath<M, String>
     var count: (M) -> Int = { _ in 0 }
+    @Namespace private var underline
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: Space.xs) {
                     ForEach(M.allCases) { m in
-                        Button { Haptics.tap(); selection = m } label: { chip(m) }
-                            .buttonStyle(.plain).id(m.id)
+                        Button { Haptics.tap(); withAnimation(reduceMotion ? nil : Motion.glide) { selection = m } } label: { chip(m) }
+                            .buttonStyle(PressStyle()).id(m.id)
                             .accessibilityAddTraits(m == selection ? .isSelected : [])
                     }
                 }
                 .padding(.horizontal, Space.s)
                 .padding(.trailing, Space.xl)
             }
-            .mask(LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.88),
-                                         .init(color: .clear, location: 1)], startPoint: .leading, endPoint: .trailing))
+            .edgeFade()
             .onAppear { proxy.scrollTo(selection.id) }
         }
     }
@@ -117,6 +120,7 @@ struct SectionStrip<M: CaseIterable & Identifiable & Equatable>: View where M.Al
             Text(name).font(TypeScale.title)
             if n > 0 {
                 Text("\(n)").font(.system(size: 10, weight: .bold)).monospacedDigit().foregroundColor(Palette.shell)
+                    .contentTransition(.numericText()).animation(Motion.pop, value: n)
                     .padding(.horizontal, 5).padding(.vertical, 1)
                     .background(Capsule().fill(Palette.accent))
             }
@@ -124,7 +128,8 @@ struct SectionStrip<M: CaseIterable & Identifiable & Equatable>: View where M.Al
         .foregroundColor(on ? Palette.accent : Palette.faint)
         .padding(.horizontal, Space.m).frame(minHeight: 44)
         .overlay(alignment: .bottom) {
-            Capsule().fill(on ? Palette.accent : Color.clear).frame(height: 2)
+            // The underline slides between tabs instead of blinking from one to the next.
+            if on { Capsule().fill(Palette.accent).frame(height: 2).matchedGeometryEffect(id: "underline", in: underline) }
         }
         .contentShape(Rectangle())
     }
@@ -159,6 +164,8 @@ struct HardKey: View {
                     Text(count > 99 ? "99+" : "\(count)")
                         .font(.system(.caption2, weight: .bold)).monospacedDigit()
                         .foregroundColor(Palette.shell)
+                        .contentTransition(.numericText()).animation(Motion.pop, value: count)
+                        .transition(.scale(scale: 0.6).combined(with: .opacity).animation(Motion.pop))
                         .padding(.horizontal, 5).padding(.vertical, 1)
                         .background(Capsule().fill(Palette.gold))
                         .padding(5)

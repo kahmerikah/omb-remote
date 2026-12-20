@@ -55,6 +55,7 @@ struct QuickCaptureSheet: View {
                             }
                         }
                     }
+                    .edgeFade()
                 }
 
                 HStack(spacing: Space.s) {

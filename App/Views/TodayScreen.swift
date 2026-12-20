@@ -125,6 +125,7 @@ struct TodayScreen: View {
                             }
                         }
                     }
+                    .edgeFade()
                 }
 
                 if !brief.alerts.isEmpty || brief.vaultUnread > 0 {
@@ -219,6 +220,7 @@ struct TodayScreen: View {
             }
             .padding(.vertical, 2)
         }
+        .edgeFade()
     }
 
     @ViewBuilder private var banners: some View {

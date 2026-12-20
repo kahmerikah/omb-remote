@@ -156,9 +156,99 @@ extension Color {
 /// Quick, and it can always be interrupted. Things leave faster than they arrive, nothing bounces, and
 /// whatever you use fifty times a day (switching screens, remote keys) doesn't animate at all.
 enum Motion {
+    /// One confident ease-out, cubic-bezier(0.23, 1, 0.32, 1), for everything that arrives or moves.
+    static func out(_ duration: Double) -> Animation { .timingCurve(0.23, 1, 0.32, 1, duration: duration) }
     static let press = Animation.easeOut(duration: 0.1)
-    static let enter = Animation.easeOut(duration: 0.2)
+    static let release = out(0.18)
+    static let enter = out(0.24)
     static let exit = Animation.easeIn(duration: 0.12)
+    /// Counts and badges: a small overshoot, then still.
+    static let pop = Animation.spring(response: 0.3, dampingFraction: 0.6)
+    /// A selection indicator gliding to its new place.
+    static let glide = Animation.spring(response: 0.32, dampingFraction: 0.82)
+}
+
+// MARK: - Polish pieces
+
+/// On/off switch whose knob stretches the way it travels, then settles round. Reduced motion: it just moves.
+struct SquashToggleStyle: ToggleStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack {
+            configuration.label
+            Spacer(minLength: Space.s)
+            SquashSwitch(isOn: configuration.$isOn)
+        }
+        .accessibilityRepresentation { Toggle(isOn: configuration.$isOn) { configuration.label } }
+    }
+}
+
+private struct SquashSwitch: View {
+    @Binding var isOn: Bool
+    @Environment(\.isEnabled) private var enabled
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var stretch: CGFloat = 1
+
+    var body: some View {
+        Capsule()
+            .fill(isOn ? Palette.accent : Palette.panel)
+            .overlay(Capsule().stroke(Palette.line))
+            .frame(width: 51, height: 31)
+            .overlay(alignment: isOn ? .trailing : .leading) {
+                Capsule().fill(Color.white)
+                    .frame(width: 27 * stretch, height: 27)
+                    .shadow(color: .black.opacity(0.18), radius: 1, y: 1)       // tight contact shadow
+                    .shadow(color: .black.opacity(0.12), radius: 4, y: 2)       // soft diffuse one
+                    .padding(2)
+            }
+            .opacity(enabled ? 1 : 0.45)
+            .animation(reduceMotion ? nil : Motion.glide, value: isOn)
+            .contentShape(Capsule())
+            .onTapGesture {
+                guard enabled else { return }
+                Haptics.tap()
+                if !reduceMotion {
+                    withAnimation(Motion.out(0.12)) { stretch = 1.3 }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.14) { withAnimation(Motion.release) { stretch = 1 } }
+                }
+                isOn.toggle()
+            }
+    }
+}
+
+/// A sideways-scrolling row fades out at whichever edge still has more to show (iOS 18 can tell; on 17 the
+/// trailing edge fades whenever the content is wider than the row).
+struct EdgeFade: ViewModifier {
+    @State private var lead = false
+    @State private var trail = true
+    func body(content: Content) -> some View {
+        let masked = content.mask(
+            LinearGradient(stops: [
+                .init(color: lead ? .clear : .black, location: 0), .init(color: .black, location: lead ? 0.1 : 0),
+                .init(color: .black, location: trail ? 0.88 : 1), .init(color: trail ? .clear : .black, location: 1),
+            ], startPoint: .leading, endPoint: .trailing))
+        if #available(iOS 18.0, *) {
+            masked.onScrollGeometryChange(for: [Bool].self) { g in
+                [g.contentOffset.x > 2, g.contentOffset.x + g.containerSize.width < g.contentSize.width - 2]
+            } action: { _, v in
+                withAnimation(Motion.out(0.16)) { lead = v[0]; trail = v[1] }
+            }
+        } else {
+            masked
+        }
+    }
+}
+
+/// Tactile press for plain buttons (chips, rows): sinks to 97% while held, springs back on release.
+struct PressStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.97 : 1)
+            .animation(configuration.isPressed ? Motion.press : Motion.release, value: configuration.isPressed)
+    }
+}
+
+extension View {
+    func edgeFade() -> some View { modifier(EdgeFade()) }
 }
 
 extension AnyTransition {
@@ -235,6 +325,8 @@ struct ScreenHeadline: View {
         VStack(alignment: .leading, spacing: 2) {
             Text(text).font(TypeScale.headline).foregroundColor(Palette.text)
                 .monospacedDigit()
+                .contentTransition(.numericText())
+                .animation(Motion.pop, value: text)
                 .fixedSize(horizontal: false, vertical: true)
             if let detail {
                 Text(detail).font(TypeScale.caption).foregroundColor(Palette.faint).monospacedDigit()
@@ -244,7 +336,7 @@ struct ScreenHeadline: View {
     }
 }
 
-/// First load in flight: the shape of the rows that are coming. It holds still; the LCD's scan bar shows activity.
+/// First load in flight: the shape of the rows that are coming, with a slow shimmer (none under reduced motion).
 struct SkeletonRows: View {
     var count = 4
     var body: some View {
@@ -257,12 +349,30 @@ struct SkeletonRows: View {
                 .row()
             }
         }
+        .overlay { if !reduceMotion { Shimmer() } }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Loading")
     }
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     private func bar(_ w: CGFloat, _ h: CGFloat) -> some View {
         RoundedRectangle(cornerRadius: Radius.chip, style: .continuous).fill(Palette.panel).frame(width: w, height: h)
+    }
+}
+
+/// A soft light sweeping across the skeleton bars, so a loading screen reads as working, not frozen.
+struct Shimmer: View {
+    @State private var x: CGFloat = -1
+    var body: some View {
+        GeometryReader { g in
+            LinearGradient(colors: [.clear, Palette.text.opacity(0.07), .clear], startPoint: .leading, endPoint: .trailing)
+                .frame(width: g.size.width * 0.5)
+                .offset(x: x * g.size.width)
+                .onAppear { withAnimation(Motion.out(1.2).repeatForever(autoreverses: false)) { x = 1.5 } }
+        }
+        .allowsHitTesting(false)
+        .clipped()
     }
 }
 
@@ -306,8 +416,8 @@ struct PrimaryButtonStyle: ButtonStyle {
         .frame(maxWidth: .infinity)
         .background(RoundedRectangle(cornerRadius: Radius.row, style: .continuous)
             .fill(enabled ? Palette.accent : Palette.accent.opacity(0.35)))
-        .scaleEffect(configuration.isPressed ? 0.98 : 1)
-        .animation(Motion.press, value: configuration.isPressed)
+        .scaleEffect(configuration.isPressed ? 0.97 : 1)
+        .animation(configuration.isPressed ? Motion.press : Motion.release, value: configuration.isPressed)
     }
 }
 
@@ -323,6 +433,8 @@ struct SecondaryButtonStyle: ButtonStyle {
             .background(RoundedRectangle(cornerRadius: Radius.row, style: .continuous)
                 .fill(configuration.isPressed ? Palette.keyDown : Palette.key))
             .overlay(RoundedRectangle(cornerRadius: Radius.row, style: .continuous).stroke(Palette.line))
+            .scaleEffect(configuration.isPressed ? 0.97 : 1)
+            .animation(configuration.isPressed ? Motion.press : Motion.release, value: configuration.isPressed)
     }
 }
 
