@@ -16,13 +16,19 @@ enum Target: String, CaseIterable, Codable, Identifiable {
 /// The tab bar: Glance (your day), Noda, and the two servers. Glance keeps the raw value "today" so saved state
 /// and `ombremote://today` links still land there.
 enum AppTab: String, CaseIterable, Identifiable {
-    case glance = "today", noda, home, vault
+    case glance = "today", noda, planner, home, vault
     var id: String { rawValue }
     var title: String {
-        switch self { case .glance: return "Glance"; case .noda: return "Noda"; case .home: return "Home"; case .vault: return "Vault" }
+        switch self {
+        case .glance: return "Glance"; case .noda: return "Noda"; case .planner: return "Planner"
+        case .home: return "Home"; case .vault: return "Vault"
+        }
     }
     var icon: String {
-        switch self { case .glance: return Icon.glance; case .noda: return Icon.noda; case .home: return Icon.home; case .vault: return Icon.vault }
+        switch self {
+        case .glance: return Icon.glance; case .noda: return Icon.noda; case .planner: return Icon.planner
+        case .home: return Icon.home; case .vault: return Icon.vault
+        }
     }
     var server: Target? { self == .home ? .home : self == .vault ? .vault : nil }
 }
@@ -105,11 +111,34 @@ struct TokenPair: Decodable {
 /// Only the parts of a device's `state` the remote needs. Everything else the hub sends
 /// (including driver secrets) is dropped at decode time and never cached.
 struct DeviceState: Codable, Equatable {
+    /// A temperature in both scales, as the hub sends it.
+    struct Temp: Codable, Equatable { var c: Double?; var f: Double? }
+    struct TempRange: Codable, Equatable { var min: Temp?; var max: Temp?; var step_c: Double? }
+
     var power: Bool?
+    // Thermostats (kind "climate"): everything optional, so lights and TVs decode the same as before.
+    var temperature: Temp?
+    var humidity: Int?
+    var action: String?          // idle | heating | cooling
+    var mode: String?            // off | heat | cool
+    var target: Temp?
+    var units: String?           // F | C, what the thermostat's own screen shows
+    var modes: [String]?
+    var range: TempRange?
+
     init(power: Bool? = nil) { self.power = power }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         power = try? c.decodeIfPresent(Bool.self, forKey: .power)
+        temperature = try? c.decodeIfPresent(Temp.self, forKey: .temperature)
+        humidity = (try? c.decodeIfPresent(Int.self, forKey: .humidity))
+            ?? (try? c.decodeIfPresent(Double.self, forKey: .humidity)).map { Int($0.rounded()) }
+        action = try? c.decodeIfPresent(String.self, forKey: .action)
+        mode = try? c.decodeIfPresent(String.self, forKey: .mode)
+        target = try? c.decodeIfPresent(Temp.self, forKey: .target)
+        units = try? c.decodeIfPresent(String.self, forKey: .units)
+        modes = try? c.decodeIfPresent([String].self, forKey: .modes)
+        range = try? c.decodeIfPresent(TempRange.self, forKey: .range)
     }
 }
 
@@ -123,6 +152,8 @@ struct Device: Codable, Identifiable, Equatable {
     var state: DeviceState
 
     var isLight: Bool { service == "lifx" }
+    /// A thermostat (the hub reports HomeKit thermostats as kind "climate").
+    var isClimate: Bool { kind == "climate" || kind == "thermostat" || state.temperature != nil }
     var isScreen: Bool { controllable && (service == "roku" || service == "bravia") }
     var isOn: Bool { state.power ?? false }
 }
@@ -154,6 +185,7 @@ struct EventsEnvelope: Decodable { let events: [HomeEvent] }
 struct CommandResult: Decodable {
     let ok: Bool
     let device: Device?
+    var error: String? = nil
 }
 
 struct DiscoverResult: Decodable {

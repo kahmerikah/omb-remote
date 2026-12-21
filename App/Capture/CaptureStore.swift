@@ -11,6 +11,8 @@ final class CaptureStore: ObservableObject {
         var goodThings: [String] = []
         var firstTaskTomorrow: UUID?
         var closedAt: Date?
+        /// The free-writing space on the Planner's day page.
+        var memo: String?
     }
 
     private struct Stored: Codable {

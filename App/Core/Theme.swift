@@ -109,6 +109,7 @@ enum Icon {
     static let tailnet = "network"
     static let today = "sun.max"
     static let glance = "eye"
+    static let planner = "book.closed"
     static let dial = "clock"
     static let crew = "person.3"
     static let reply = "arrowshape.turn.up.left"

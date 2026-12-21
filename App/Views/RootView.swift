@@ -121,13 +121,15 @@ struct RootView: View {
         case .noda: return model.homeLink
         case .home: return model.homeLink
         case .vault: return model.vaultLink
-        case .glance: return model.activeLink
+        case .glance, .planner: return model.activeLink
         }
     }
 
     @ViewBuilder private var screen: some View {
         let link = shownLink
-        if tab == .glance {
+        if tab == .planner {
+            PlannerScreen(captures: model.captures, calendar: model.calendar, capture: { model.showCapture = true })
+        } else if tab == .glance {
             TodayScreen(actions: model.actions, captures: model.captures, calendar: model.calendar,
                         noda: model.noda, home: model.home, vault: model.vault, openTab: { select($0) },
                         openDial: { showDial = true })

@@ -1,7 +1,7 @@
 import SwiftUI
 import TrustKit
 
-/// The tab bar: Glance, Noda, a raised + for quick capture, Home and Vault. The selected tab is tinted blue;
+/// The tab bar: Glance, Noda, Planner, Home and Vault (quick capture lives on Glance and in the Planner). The selected tab is tinted blue;
 /// counts sit in small badges on the icon, and each server's icon carries a dot for its connection.
 struct TabBar: View {
     @EnvironmentObject private var model: AppModel
@@ -14,17 +14,7 @@ struct TabBar: View {
         HStack(alignment: .center, spacing: 0) {
             item(.glance, count: model.actions.proposals.filter { !$0.remindOnly }.count)
             item(.noda, count: noda.approvals.count + noda.mail.count + noda.texts.count)
-            Button { Haptics.tap(); capture() } label: {
-                Image(systemName: Icon.add).font(.system(.title3, weight: .bold))
-                    .foregroundColor(.white)
-                    .frame(width: 50, height: 50)
-                    .background(RoundedRectangle(cornerRadius: Glass.key, style: .continuous).fill(Palette.Key.blue))
-                    .overlay(RoundedRectangle(cornerRadius: Glass.key, style: .continuous).stroke(Color.white.opacity(0.3)))
-                    .frame(maxWidth: .infinity)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Quick capture")
+            item(.planner, count: 0)
             item(.home, count: 0, led: led(model.homeLink))
             item(.vault, count: vault.unread, led: led(model.vaultLink))
         }
