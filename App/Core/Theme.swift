@@ -2,34 +2,55 @@ import SwiftUI
 import UIKit
 
 // NODA design system. Every color, size, radius and icon in the app comes from here.
-// Glance redesign (see docs/cleanroom-dayglance-spec.md): a dark slate base, blue for selection,
-// orange for "now" and the brand, and one colour per kind of block.
+// Glass look (Dec 2026): a bright blue backdrop, and the app's content stacked on translucent deep-blue glass
+// panels with rounded tiles inside, white type, big numerals, orange for "now", and colourful squircle keys.
+// The Glance layout before it came from a cleanroom study of dayGLANCE (docs/cleanroom-dayglance-spec.md).
 
-// Built in OKLCH, so equal steps in lightness look equal. Depth is a lighter surface, never a shadow.
+// Built in OKLCH. Surfaces are see-through on purpose so the backdrop shows through every card.
 enum Palette {
-    static let shell    = Color(l: 0.165, c: 0.026, h: 262)   // the page
-    static let lcd      = Color(l: 0.145, c: 0.022, h: 262)   // header and tab bar
-    static let screen   = Color(l: 0.200, c: 0.030, h: 262)   // cards
-    static let panel    = Color(l: 0.235, c: 0.034, h: 262)   // fields, tinted groups
-    static let key      = Color(l: 0.270, c: 0.036, h: 262)   // keys, and a row you act on
-    static let keyDown  = Color(l: 0.215, c: 0.030, h: 262)
-    static let line     = Color(l: 0.850, c: 0.030, h: 262).opacity(0.13)   // see-through, so it sits on any surface
-    static let accent   = Color(l: 0.690, c: 0.150, h: 258)   // selection and the primary action
-    static let now      = Color(l: 0.745, c: 0.165, h: 58)    // the brand, and whatever is happening now
-    static let gold     = Color(l: 0.820, c: 0.130, h: 85)    // pending / attention / overdue (never red)
-    static let ok       = Color(l: 0.770, c: 0.150, h: 152)
-    static let danger   = Color(l: 0.660, c: 0.190, h: 25)
-    static let text     = Color(l: 0.960, c: 0.010, h: 262)
-    static let textDim  = Color(l: 0.835, c: 0.020, h: 262)
-    static let faint    = Color(l: 0.700, c: 0.028, h: 262)   // secondary text, at least 4.5:1 on a key
+    /// Ink: the deep navy behind sheets, and the text colour on light fills (badges, primary buttons).
+    static let shell    = Color(l: 0.255, c: 0.090, h: 262)
+    /// The header and tab dock: a thin wash over the backdrop.
+    static let lcd      = Color(l: 0.300, c: 0.120, h: 262).opacity(0.55)
+    /// Glass stacks: deep blue, about half see-through.
+    static let screen   = Color(l: 0.330, c: 0.140, h: 264).opacity(0.58)
+    /// Tiles and fields inside a stack.
+    static let panel    = Color(l: 0.300, c: 0.130, h: 264).opacity(0.55)
+    /// Keys, and a row you act on.
+    static let key      = Color.white.opacity(0.14)
+    static let keyDown  = Color.white.opacity(0.07)
+    static let line     = Color.white.opacity(0.20)
+    static let accent   = Color(l: 0.880, c: 0.090, h: 225)   // selection and the primary action: icy blue-white
+    static let now      = Color(l: 0.770, c: 0.170, h: 55)    // the brand, and whatever is happening now
+    static let gold     = Color(l: 0.880, c: 0.150, h: 95)    // pending / attention / overdue (never red)
+    static let ok       = Color(l: 0.800, c: 0.190, h: 145)
+    static let danger   = Color(l: 0.680, c: 0.200, h: 25)
+    static let text     = Color.white
+    static let textDim  = Color.white.opacity(0.86)
+    static let faint    = Color.white.opacity(0.70)
+
+    /// The backdrop: sky blue at the top, deep blue at the bottom, with a soft green leaf of light across it.
+    static let skyTop    = Color(l: 0.700, c: 0.150, h: 245)
+    static let skyBottom = Color(l: 0.420, c: 0.190, h: 265)
+    static let leaf      = Color(l: 0.720, c: 0.170, h: 145)
 
     /// One colour per kind of block, so a glance at the left bar says where something came from.
     enum Block {
-        static let calendar = Color(l: 0.640, c: 0.150, h: 275)   // indigo: your iPhone calendar
-        static let home     = Color(l: 0.660, c: 0.150, h: 305)   // violet: hub events
-        static let booking  = Color(l: 0.760, c: 0.140, h: 70)    // amber: photo sessions
-        static let task     = Color(l: 0.720, c: 0.120, h: 185)   // teal: your captures
-        static let approval = Color(l: 0.700, c: 0.170, h: 45)    // orange: waiting for your OK
+        static let calendar = Color(l: 0.780, c: 0.130, h: 230)   // sky: your iPhone calendar
+        static let home     = Color(l: 0.760, c: 0.150, h: 305)   // violet: hub events
+        static let booking  = Color(l: 0.840, c: 0.150, h: 80)    // amber: photo sessions
+        static let task     = Color(l: 0.820, c: 0.150, h: 170)   // mint: your captures
+        static let approval = Color(l: 0.770, c: 0.170, h: 50)    // orange: waiting for your OK
+    }
+
+    /// Squircle key colours, like app icons.
+    enum Key {
+        static let blue   = Color(l: 0.640, c: 0.190, h: 255)
+        static let red    = Color(l: 0.640, c: 0.220, h: 25)
+        static let orange = Color(l: 0.740, c: 0.180, h: 55)
+        static let green  = Color(l: 0.720, c: 0.200, h: 145)
+        static let purple = Color(l: 0.600, c: 0.200, h: 300)
+        static let grey   = Color(l: 0.700, c: 0.020, h: 260)
     }
 }
 
@@ -656,5 +677,227 @@ extension Fmt {
         let s = start.formatted(date: .omitted, time: .shortened)
         guard let end, end > start else { return s }
         return s + " – " + end.formatted(date: .omitted, time: .shortened)
+    }
+}
+
+
+// MARK: - Glass
+
+/// The page behind everything: a blue gradient with a soft diagonal leaf of green light.
+struct Backdrop: View {
+    var body: some View {
+        ZStack {
+            LinearGradient(colors: [Palette.skyTop, Palette.skyBottom], startPoint: .top, endPoint: .bottom)
+            GeometryReader { geo in
+                Ellipse()
+                    .fill(Palette.leaf.opacity(0.55))
+                    .frame(width: geo.size.width * 0.75, height: geo.size.height * 1.1)
+                    .rotationEffect(.degrees(28))
+                    .offset(x: geo.size.width * 0.05, y: -geo.size.height * 0.05)
+                    .blur(radius: 60)
+                Ellipse()
+                    .fill(Palette.leaf.opacity(0.35))
+                    .frame(width: geo.size.width * 0.9, height: geo.size.height * 0.35)
+                    .rotationEffect(.degrees(-18))
+                    .offset(x: geo.size.width * 0.25, y: geo.size.height * 0.72)
+                    .blur(radius: 50)
+            }
+        }
+        .ignoresSafeArea()
+        .accessibilityHidden(true)
+    }
+}
+
+/// A glass stack: the big rounded translucent panel that holds tiles.
+struct GlassStack<Content: View>: View {
+    var padding: CGFloat = Space.s + 2
+    @ViewBuilder var content: Content
+    var body: some View {
+        VStack(alignment: .leading, spacing: Space.s) { content }
+            .padding(padding)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: Glass.stack, style: .continuous).fill(Palette.screen))
+            .overlay(RoundedRectangle(cornerRadius: Glass.stack, style: .continuous)
+                .strokeBorder(LinearGradient(colors: [Color.white.opacity(0.45), Color.white.opacity(0.08)],
+                                             startPoint: .top, endPoint: .bottom), lineWidth: 1))
+    }
+}
+
+/// A tile inside a stack. Its corner follows the stack's (inner = outer − padding).
+struct GlassTile<Content: View>: View {
+    var padding: CGFloat = Space.m
+    @ViewBuilder var content: Content
+    var body: some View {
+        content
+            .padding(padding)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: Glass.tile, style: .continuous).fill(Palette.panel))
+            .overlay(RoundedRectangle(cornerRadius: Glass.tile, style: .continuous).stroke(Color.white.opacity(0.08)))
+    }
+}
+
+enum Glass {
+    static let stack: CGFloat = 32
+    static let tile: CGFloat = Radius.inner(stack, padding: Space.s + 2)    // 22
+    static let key: CGFloat = 15
+}
+
+/// A colourful squircle key, like an app icon in a row.
+struct SquircleKey: View {
+    let icon: String
+    let label: String
+    let color: Color
+    var count = 0
+    let action: () -> Void
+    var body: some View {
+        Button { Haptics.tap(); action() } label: {
+            Image(systemName: icon).font(.system(size: 24, weight: .semibold))
+                .foregroundColor(.white)
+                .frame(width: 56, height: 56)
+                .background(RoundedRectangle(cornerRadius: Glass.key, style: .continuous)
+                    .fill(LinearGradient(colors: [color.opacity(0.95), color], startPoint: .top, endPoint: .bottom)))
+                .overlay(RoundedRectangle(cornerRadius: Glass.key, style: .continuous).stroke(Color.white.opacity(0.25)))
+                .overlay(alignment: .topTrailing) {
+                    if count > 0 {
+                        Text(count > 99 ? "99+" : "\(count)").font(.system(size: 11, weight: .bold)).monospacedDigit()
+                            .foregroundColor(.white).padding(.horizontal, 6).padding(.vertical, 2)
+                            .background(Capsule().fill(Palette.Key.red)).offset(x: 6, y: -6)
+                    }
+                }
+                .frame(maxWidth: .infinity)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label + (count > 0 ? ", \(count)" : ""))
+    }
+}
+
+/// A small rounded label on a tile header: "Tailnet 100.64.0.3".
+struct Chip: View {
+    let text: String
+    var color: Color = Palette.Key.blue
+    var body: some View {
+        Text(text).font(.system(size: 11, weight: .semibold)).monospacedDigit().lineLimit(1)
+            .foregroundColor(.white.opacity(0.92))
+            .padding(.horizontal, 8).padding(.vertical, 3)
+            .background(Capsule().fill(color.opacity(0.75)))
+    }
+}
+
+/// Segmented bar gauge, like a memory meter: n of 5 segments lit.
+struct SegmentGauge: View {
+    let fraction: Double
+    var color: Color = Palette.Key.red
+    var body: some View {
+        HStack(spacing: 3) {
+            ForEach(0..<5, id: \.self) { i in
+                RoundedRectangle(cornerRadius: 2.5, style: .continuous)
+                    .fill(Double(i) < (fraction * 5).rounded() ? color : Color.white.opacity(0.18))
+                    .frame(width: 7, height: 22)
+            }
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+/// A capsule meter with a cap, like a battery.
+struct CellGauge: View {
+    let fraction: Double
+    var color: Color = Palette.ok
+    var body: some View {
+        HStack(spacing: 2) {
+            ZStack(alignment: .leading) {
+                RoundedRectangle(cornerRadius: 6, style: .continuous).stroke(Color.white.opacity(0.85), lineWidth: 1.5)
+                RoundedRectangle(cornerRadius: 4, style: .continuous).fill(color)
+                    .padding(3)
+                    .frame(width: max(10, 52 * min(max(fraction, 0), 1)))
+            }
+            .frame(width: 52, height: 24)
+            RoundedRectangle(cornerRadius: 1).fill(Color.white.opacity(0.85)).frame(width: 3, height: 9)
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+/// A wide progress bar inside a tile, like a storage meter.
+struct WideBar: View {
+    let fraction: Double
+    var color: Color = Palette.Block.calendar
+    var body: some View {
+        GeometryReader { geo in
+            ZStack(alignment: .leading) {
+                RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Color.white.opacity(0.14))
+                RoundedRectangle(cornerRadius: 9, style: .continuous).fill(color)
+                    .frame(width: max(fraction > 0 ? 14 : 0, geo.size.width * min(max(fraction, 0), 1)))
+            }
+        }
+        .frame(height: 30)
+        .accessibilityHidden(true)
+    }
+}
+
+/// Three concentric rings, like an activity readout.
+struct TripleRing: View {
+    let values: [(Double, Color)]
+    var body: some View {
+        ZStack {
+            ForEach(Array(values.prefix(3).enumerated()), id: \.offset) { i, v in
+                let inset = CGFloat(i) * 7
+                Circle().stroke(v.1.opacity(0.25), lineWidth: 5).padding(inset)
+                Circle().trim(from: 0, to: min(max(v.0, 0.001), 1))
+                    .stroke(v.1, style: StrokeStyle(lineWidth: 5, lineCap: .round))
+                    .rotationEffect(.degrees(-90)).padding(inset)
+            }
+        }
+        .frame(width: 48, height: 48)
+        .accessibilityHidden(true)
+    }
+}
+
+/// A tiny analog clock face.
+struct MiniClock: View {
+    let date: Date
+    var body: some View {
+        let c = Calendar.current.dateComponents([.hour, .minute], from: date)
+        let m = Double(c.minute ?? 0), h = Double((c.hour ?? 0) % 12) + m / 60
+        ZStack {
+            Circle().fill(Color.white)
+            Capsule().fill(Color.black).frame(width: 2, height: 9).offset(y: -4.5).rotationEffect(.degrees(h * 30))
+            Capsule().fill(Color.black).frame(width: 1.5, height: 13).offset(y: -6.5).rotationEffect(.degrees(m * 6))
+            Circle().fill(Palette.Key.orange).frame(width: 3, height: 3)
+        }
+        .frame(width: 38, height: 38)
+        .accessibilityHidden(true)
+    }
+}
+
+/// A tiny calendar page: month on a red band, the day below.
+struct MiniDate: View {
+    let date: Date
+    var body: some View {
+        VStack(spacing: 0) {
+            Text(date.formatted(.dateTime.month(.abbreviated))).font(.system(size: 8, weight: .bold))
+                .foregroundColor(.white).frame(maxWidth: .infinity).frame(height: 12).background(Palette.Key.red)
+            Text(date.formatted(.dateTime.day())).font(.system(size: 17, weight: .semibold)).monospacedDigit()
+                .foregroundColor(.black).frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .frame(width: 38, height: 38)
+        .background(Color.white)
+        .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+        .accessibilityHidden(true)
+    }
+}
+
+/// Noda's face for the corner of a stack: a warm disc with the crew's spark.
+struct NodaAvatar: View {
+    var size: CGFloat = 56
+    var body: some View {
+        ZStack {
+            Circle().fill(LinearGradient(colors: [Palette.now, Palette.Key.purple], startPoint: .topLeading, endPoint: .bottomTrailing))
+            Circle().stroke(Color.white.opacity(0.6), lineWidth: 2)
+            Image(systemName: "sparkles").font(.system(size: size * 0.42, weight: .semibold)).foregroundColor(.white)
+        }
+        .frame(width: size, height: size)
+        .accessibilityHidden(true)
     }
 }

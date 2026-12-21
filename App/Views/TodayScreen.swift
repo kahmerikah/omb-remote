@@ -13,6 +13,8 @@ struct TodayScreen: View {
     @ObservedObject var home: HomeStore
     @ObservedObject var vault: VaultStore
     var openTab: (AppTab) -> Void = { _ in }
+    var openDial: () -> Void = {}
+    @EnvironmentObject private var tailnet: Tailnet
     @State private var open: Proposal?
     @State private var openItem: UUID?
     @State private var showLog = false
@@ -25,7 +27,7 @@ struct TodayScreen: View {
     @ObservedObject private var notifier = Notifier.shared
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 60)) { ctx in
+        TimelineView(.everyMinute) { ctx in
             content(now: ctx.date)
         }
         .refreshable { calendar.reload(); await model.refreshActive() }
@@ -55,13 +57,7 @@ struct TodayScreen: View {
         let free = brief.freeMinutes(on: now, from: now)
         return ScrollView {
             VStack(alignment: .leading, spacing: Space.l) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(now.formatted(.dateTime.weekday(.wide).month(.wide).day()))
-                        .font(.system(.title2, design: .serif, weight: .semibold)).foregroundColor(Palette.text)
-                    Text(brief.summary + (free > 0 ? " · \(Fmt.duration(free * 60)) free" : ""))
-                        .font(TypeScale.caption).foregroundColor(Palette.faint).monospacedDigit()
-                }
-                .accessibilityElement(children: .combine)
+                dayStack(brief: brief, now: now, free: free)
 
                 banners
 
@@ -73,6 +69,8 @@ struct TodayScreen: View {
                     }
                 }
 
+                hubStack(now: now)
+
                 // Calendar: the month, then the chosen day's agenda.
                 MonthCalendar(selected: Binding(get: { day }, set: { d in
                                   selectedDay = Calendar.current.isDateInToday(d) ? nil : d }),
@@ -82,7 +80,7 @@ struct TodayScreen: View {
                     .onChange(of: captures.items) { _ in refreshBusy() }
                     .onChange(of: calendar.today) { _ in refreshBusy() }
 
-                VStack(alignment: .leading, spacing: 0) {
+                GlassStack(padding: Space.m) {
                     HStack {
                         Text(isToday ? "Today" : day.formatted(.dateTime.weekday(.wide).month(.abbreviated).day()))
                             .font(TypeScale.title).foregroundColor(Palette.textDim)
@@ -108,11 +106,13 @@ struct TodayScreen: View {
                     }
                 }
 
-                TodoList(captures: captures, now: now, openItem: { openItem = $0 })
+                GlassStack(padding: Space.m) {
+                    TodoList(captures: captures, now: now, openItem: { openItem = $0 })
+                }
 
-                rings(brief: brief, now: now)
-
-                CrewRoster(job: noda.job)
+                GlassStack(padding: Space.m) {
+                    CrewRoster(job: noda.job)
+                }
 
                 if brief.unsorted > 0 || !captures.parked.isEmpty {
                     ScrollView(.horizontal, showsIndicators: false) {
@@ -182,6 +182,228 @@ struct TodayScreen: View {
             .padding(.horizontal, Space.l)
             .padding(.top, Space.s)
         }
+    }
+
+    // MARK: glass stacks
+
+    /// The day at a glance: big clock, the next thing on the calendar, what's owed, a countdown, and keys.
+    private func dayStack(brief: Brief, now: Date, free: Int) -> some View {
+        let oks = noda.approvals.count + waiting.count
+        let replies = noda.mail.count + noda.texts.count
+        let done = captures.doneOn(now).count
+        let due = captures.items.filter { $0.status == .open && ($0.kind == .task) && ($0.due.map { $0 < Calendar.current.date(byAdding: .day, value: 1, to: Calendar.current.startOfDay(for: now))! } ?? false) }.count
+        let next = brief.current(now: now)
+        let nextAll = brief.plan.first(where: { $0.allDay })
+        return GlassStack {
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(now.formatted(date: .omitted, time: .shortened))
+                        .font(.system(size: 46, weight: .semibold, design: .rounded)).monospacedDigit()
+                        .foregroundColor(Palette.text).minimumScaleFactor(0.6).lineLimit(1)
+                    Text(now.formatted(.dateTime.weekday(.wide).month(.wide).day().year()))
+                        .font(.system(.subheadline, weight: .semibold)).foregroundColor(Palette.textDim)
+                }
+                .accessibilityElement(children: .combine)
+                Spacer()
+                Button { Haptics.tap(); openTab(.noda) } label: { NodaAvatar(size: 58) }
+                    .buttonStyle(.plain).accessibilityLabel("Talk to Noda")
+            }
+            .padding(.horizontal, Space.s).padding(.top, Space.s).padding(.bottom, Space.xs)
+
+            GlassTile {
+                HStack(spacing: Space.s) {
+                    MiniDate(date: now)
+                    MiniClock(date: now)
+                    Spacer(minLength: Space.s)
+                    if let line = next ?? nextAll {
+                        HStack(spacing: Space.s) {
+                            RoundedRectangle(cornerRadius: 1.5).fill(PlanStyle.color(line.source)).frame(width: 3, height: 34)
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(line.title).font(.system(.subheadline, weight: .semibold))
+                                    .foregroundColor(PlanStyle.color(line.source)).lineLimit(1)
+                                Text(line.allDay || line.time == nil ? "All day"
+                                     : Fmt.relative(start: line.time!, end: line.end, now: now))
+                                    .font(.system(.footnote, weight: .medium)).monospacedDigit().foregroundColor(Palette.textDim)
+                            }
+                        }
+                        .accessibilityElement(children: .combine)
+                    } else {
+                        Text("Nothing next").font(.system(.subheadline, weight: .semibold)).foregroundColor(Palette.faint)
+                    }
+                }
+            }
+
+            GlassTile {
+                HStack(alignment: .center, spacing: 0) {
+                    stat("OKs", "\(oks)", Palette.Key.red)
+                    stat("Replies", "\(replies)", Palette.Block.home)
+                    Rectangle().fill(Palette.line).frame(width: 1, height: 34).padding(.horizontal, Space.s)
+                    stat("To-do", "\(done)/\(done + due)", Palette.Block.task)
+                    Spacer(minLength: Space.s)
+                    TripleRing(values: [
+                        (oks == 0 ? 1 : 1 / Double(oks + 1), Palette.Key.red),
+                        (replies == 0 ? 1 : 1 / Double(replies + 1), Palette.Block.home),
+                        (done + due == 0 ? 0 : Double(done) / Double(done + due), Palette.Block.task)])
+                }
+            }
+
+            GlassTile {
+                HStack(spacing: Space.m) {
+                    roundButton("play.fill", "Open the day dial", Palette.now, openDial)
+                    roundButton("plus", "Quick capture", Palette.text) { model.showCapture = true }
+                    Spacer(minLength: Space.s)
+                    VStack(alignment: .trailing, spacing: 0) {
+                        Text(countdownLabel(next, now: now)).font(.system(.caption, weight: .semibold))
+                            .foregroundColor(Palette.faint).lineLimit(1)
+                        Text(countdown(next, now: now, free: free))
+                            .font(.system(size: 36, weight: .medium, design: .rounded)).monospacedDigit()
+                            .foregroundColor(Palette.now).lineLimit(1).minimumScaleFactor(0.6)
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+            }
+
+            GlassTile(padding: Space.s + 2) {
+                HStack(spacing: 0) {
+                    SquircleKey(icon: Icon.add, label: "Capture", color: Palette.Key.blue) { model.showCapture = true }
+                    SquircleKey(icon: Icon.dial, label: "Day dial", color: Palette.Key.orange, action: openDial)
+                    SquircleKey(icon: Icon.devices, label: "Devices", color: Palette.Key.purple) { openTab(.home) }
+                    SquircleKey(icon: Icon.noda, label: "Noda", color: Palette.Key.green, count: oks + replies) { openTab(.noda) }
+                    SquircleKey(icon: Icon.vault, label: "Vault", color: Palette.Key.grey, count: vault.unread) { openTab(.vault) }
+                }
+            }
+        }
+    }
+
+    /// The hub as a device card: who it is, devices, lights, Vault and sync, how fast it answers, and tasks done.
+    private func hubStack(now: Date) -> some View {
+        let link = model.homeLink
+        let total = home.devices.count
+        let online = home.onlineCount
+        let lightsOn = home.lights.filter { $0.isOn }.count
+        let pending = vault.sync?.pendingChanges ?? 0
+        let done = captures.doneOn(now).count
+        let open = captures.items.filter { $0.status == .open && $0.kind == .task }.count
+        return GlassStack {
+            HStack(spacing: Space.m) {
+                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                    .fill(LinearGradient(colors: [Palette.Block.home, Palette.Key.red], startPoint: .top, endPoint: .bottom))
+                    .frame(width: 22, height: 40)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Home hub").font(.system(.title3, weight: .semibold)).foregroundColor(Palette.text)
+                    HStack(spacing: 6) {
+                        Chip(text: tailnet.connected ? (tailnet.address ?? "Tailnet") : "Tailnet off",
+                             color: tailnet.connected ? Palette.Key.red : Palette.Key.grey)
+                        Chip(text: link.signedIn ? "Noda on PS4" : "Signed out", color: Palette.Key.blue)
+                    }
+                }
+                Spacer()
+                Circle().fill(link.signedIn ? Palette.ok : Palette.faint).frame(width: 10, height: 10)
+                    .accessibilityLabel(link.signedIn ? "Connected" : "Signed out")
+            }
+            .padding(.horizontal, Space.s).padding(.vertical, Space.xs)
+
+            HStack(spacing: Space.s) {
+                hubTile(total > 0 ? "Devices \(online)/\(total)" : "Devices", action: { openTab(.home) }) {
+                    SegmentGauge(fraction: total > 0 ? Double(online) / Double(total) : 0, color: Palette.Key.red)
+                }
+                hubTile("Lights", action: { openTab(.home) }) {
+                    HStack(spacing: 4) {
+                        Text("\(lightsOn) on").font(.system(.callout, weight: .bold)).monospacedDigit()
+                            .foregroundColor(.black).padding(.horizontal, 6).padding(.vertical, 2)
+                            .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Palette.gold))
+                        RoundedRectangle(cornerRadius: 3).fill(Color.white.opacity(0.9)).frame(width: 8, height: 24)
+                    }
+                }
+            }
+            HStack(spacing: Space.s) {
+                hubTile(vault.unread == 1 ? "Vault 1 unread" : "Vault \(vault.unread) unread", action: { openTab(.vault) }) {
+                    Capsule().fill(Palette.Key.blue).frame(width: 52, height: 22)
+                        .overlay(Capsule().stroke(Color.white.opacity(0.3)))
+                }
+                hubTile(pending == 0 ? "Sync up to date" : "Sync \(pending) waiting", action: { openTab(.vault) }) {
+                    CellGauge(fraction: pending == 0 ? 1 : max(0.15, 1 - Double(min(pending, 20)) / 20),
+                              color: pending == 0 ? Palette.ok : Palette.gold)
+                }
+            }
+
+            GlassTile {
+                HStack {
+                    Image(systemName: Icon.home).font(.system(size: 20, weight: .semibold)).foregroundColor(Palette.text)
+                        .frame(width: 44, height: 44).background(Circle().fill(Color.white.opacity(0.16)))
+                    Spacer()
+                    Text(link.roundTripMs != nil ? "Round trip" : "Updated").font(.system(.subheadline, weight: .semibold))
+                        .foregroundColor(Palette.now)
+                    Text(link.roundTripMs.map { "\($0) ms" } ?? Fmt.ago(link.updatedAt, now: now))
+                        .font(.system(size: 34, weight: .medium, design: .rounded)).monospacedDigit()
+                        .foregroundColor(Palette.now).lineLimit(1).minimumScaleFactor(0.6)
+                }
+                .accessibilityElement(children: .combine)
+            }
+
+            GlassTile {
+                VStack(alignment: .leading, spacing: Space.s) {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Done today").font(.system(.subheadline, weight: .semibold)).foregroundColor(Palette.textDim)
+                            Text("\(done) / \(done + open)").font(.system(size: 34, weight: .semibold, design: .rounded))
+                                .monospacedDigit().foregroundColor(Palette.text)
+                        }
+                        Spacer()
+                        Image(systemName: Icon.checkCircle).font(.system(size: 26, weight: .semibold))
+                            .foregroundColor(.white).frame(width: 44, height: 44)
+                            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Palette.Key.blue))
+                    }
+                    WideBar(fraction: done + open == 0 ? 0 : Double(done) / Double(done + open), color: Palette.Block.calendar)
+                }
+                .accessibilityElement(children: .combine)
+            }
+        }
+    }
+
+    private func hubTile<G: View>(_ label: String, action: @escaping () -> Void, @ViewBuilder gauge: () -> G) -> some View {
+        Button { Haptics.tap(); action() } label: {
+            GlassTile {
+                VStack(alignment: .leading, spacing: Space.m) {
+                    gauge()
+                    Text(label).font(.system(.subheadline, weight: .semibold)).foregroundColor(Palette.text)
+                        .lineLimit(1).minimumScaleFactor(0.8)
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+    }
+
+    private func stat(_ label: String, _ value: String, _ color: Color) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(label).font(.system(.caption, weight: .semibold)).foregroundColor(color)
+            Text(value).font(.system(.callout, weight: .semibold)).monospacedDigit().foregroundColor(Palette.text)
+        }
+        .padding(.trailing, Space.m)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func roundButton(_ icon: String, _ label: String, _ tint: Color, _ action: @escaping () -> Void) -> some View {
+        Button { Haptics.tap(); action() } label: {
+            Image(systemName: icon).font(.system(size: 17, weight: .bold)).foregroundColor(tint)
+                .frame(width: 44, height: 44).background(Circle().fill(Color.white.opacity(0.14)))
+        }
+        .buttonStyle(.plain).accessibilityLabel(label)
+    }
+
+    private func countdownLabel(_ line: Brief.Line?, now: Date) -> String {
+        guard let line, let t = line.time else { return "Free today" }
+        return t <= now ? "Left on \(line.title)" : "Until \(line.title)"
+    }
+
+    /// "0:27" (hours:minutes) until the next block starts or the current one ends.
+    private func countdown(_ line: Brief.Line?, now: Date, free: Int) -> String {
+        guard let line, let t = line.time else { return Fmt.duration(free * 60) }
+        let target = t <= now ? (line.end ?? t.addingTimeInterval(1800)) : t
+        let m = max(0, Int(target.timeIntervalSince(now) / 60))
+        return String(format: "%d:%02d", m / 60, m % 60)
     }
 
     // MARK: pieces

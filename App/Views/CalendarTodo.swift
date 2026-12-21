@@ -34,9 +34,11 @@ struct MonthCalendar: View {
                 ForEach(days, id: \.self) { d in dayCell(d) }
             }
         }
-        .padding(Space.m)
-        .background(RoundedRectangle(cornerRadius: Radius.row + 2, style: .continuous).fill(Palette.screen))
-        .overlay(RoundedRectangle(cornerRadius: Radius.row + 2, style: .continuous).stroke(Palette.line))
+        .padding(Space.m + 2)
+        .background(RoundedRectangle(cornerRadius: Glass.stack, style: .continuous).fill(Palette.screen))
+        .overlay(RoundedRectangle(cornerRadius: Glass.stack, style: .continuous)
+            .strokeBorder(LinearGradient(colors: [Color.white.opacity(0.45), Color.white.opacity(0.08)],
+                                         startPoint: .top, endPoint: .bottom), lineWidth: 1))
         .gesture(DragGesture(minimumDistance: 30).onEnded { g in
             guard abs(g.translation.width) > abs(g.translation.height) else { return }
             move(g.translation.width < 0 ? 1 : -1)
@@ -130,7 +132,7 @@ struct TodoList: View {
                 }
             }
             .padding(.horizontal, Space.m).frame(minHeight: 44)
-            .background(RoundedRectangle(cornerRadius: Radius.row, style: .continuous).fill(Palette.panel))
+            .background(RoundedRectangle(cornerRadius: Glass.tile, style: .continuous).fill(Palette.panel))
 
             if open.isEmpty && done.isEmpty {
                 Text("Nothing to do. Add one above, or ask Noda.").font(TypeScale.body).foregroundColor(Palette.faint)

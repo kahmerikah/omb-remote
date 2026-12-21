@@ -16,7 +16,7 @@ struct RootView: View {
 
     var body: some View {
         ZStack {
-            Palette.shell.ignoresSafeArea()
+            Backdrop()
             VStack(spacing: 0) {
                 header
                     .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
@@ -68,8 +68,7 @@ struct RootView: View {
         }
         .padding(.horizontal, Space.xs)
         .padding(.bottom, Space.s)
-        .background(Palette.lcd.ignoresSafeArea(edges: .top))
-        .overlay(alignment: .bottom) { Rectangle().fill(Palette.line).frame(height: 1) }
+
     }
 
     private func headerButton(_ icon: String, _ label: String, _ action: @escaping () -> Void) -> some View {
@@ -130,7 +129,8 @@ struct RootView: View {
         let link = shownLink
         if tab == .glance {
             TodayScreen(actions: model.actions, captures: model.captures, calendar: model.calendar,
-                        noda: model.noda, home: model.home, vault: model.vault, openTab: { select($0) })
+                        noda: model.noda, home: model.home, vault: model.vault, openTab: { select($0) },
+                        openDial: { showDial = true })
         } else if !link.isConfigured || !link.signedIn {
             SignInScreen(link: link).id(link.target).padding(Space.l)
         } else if tab == .noda {
@@ -280,7 +280,7 @@ struct ScanBar: View {
 struct PrivacyCover: View {
     var body: some View {
         ZStack {
-            Palette.shell.ignoresSafeArea()
+            Backdrop()
             Wordmark(size: 40)
         }
     }
@@ -291,7 +291,7 @@ struct LockScreen: View {
     @Environment(\.scenePhase) private var scenePhase
     var body: some View {
         ZStack {
-            Palette.shell.ignoresSafeArea()
+            Backdrop()
             VStack(spacing: Space.l) {
                 Spacer()
                 Wordmark(size: 40)
