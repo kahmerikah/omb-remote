@@ -122,12 +122,15 @@ struct RootView: View {
         case .home: return model.homeLink
         case .vault: return model.vaultLink
         case .glance, .planner: return model.activeLink
+        case .money: return model.money.source.map { model.link($0) } ?? model.vaultLink
         }
     }
 
     @ViewBuilder private var screen: some View {
         let link = shownLink
-        if tab == .planner {
+        if tab == .money {
+            MoneyScreen(store: model.money).sensitive(.money)
+        } else if tab == .planner {
             PlannerScreen(captures: model.captures, calendar: model.calendar, capture: { model.showCapture = true })
         } else if tab == .glance {
             TodayScreen(actions: model.actions, captures: model.captures, calendar: model.calendar,

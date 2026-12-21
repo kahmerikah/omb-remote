@@ -68,6 +68,7 @@ final class AppModel: ObservableObject {
     let bookings: BookingStore
     let noda: NodaStore
     let vault: VaultStore
+    let money: MoneyStore
     let tailnet = Tailnet()
     let lock = AppLock()
     let actions = ActionCenter()
@@ -103,6 +104,7 @@ final class AppModel: ObservableObject {
         bookings = BookingStore(link: homeLink, actions: actions)
         noda = NodaStore(link: homeLink, actions: actions)
         vault = VaultStore(link: vaultLink, homeLink: homeLink, actions: actions)
+        money = MoneyStore(vaultLink: vaultLink, homeLink: homeLink)
         target = Target(rawValue: UserDefaults.standard.string(forKey: "ui.target") ?? "") ?? .home
         // Re-render the device frame when either connection changes (sign-in, address, status).
         let sources: [ObservableObjectPublisher] = [homeLink.objectWillChange, vaultLink.objectWillChange, vault.objectWillChange,

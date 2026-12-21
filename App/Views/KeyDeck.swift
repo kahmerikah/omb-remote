@@ -15,6 +15,7 @@ struct TabBar: View {
             item(.glance, count: model.actions.proposals.filter { !$0.remindOnly }.count)
             item(.noda, count: noda.approvals.count + noda.mail.count + noda.texts.count)
             item(.planner, count: 0)
+            item(.money, count: 0)
             item(.home, count: 0, led: led(model.homeLink))
             item(.vault, count: vault.unread, led: led(model.vaultLink))
         }
