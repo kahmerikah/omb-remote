@@ -16,17 +16,19 @@ enum Target: String, CaseIterable, Codable, Identifiable {
 /// The tab bar: Glance (your day), Noda, and the two servers. Glance keeps the raw value "today" so saved state
 /// and `ombremote://today` links still land there.
 enum AppTab: String, CaseIterable, Identifiable {
-    case glance = "today", noda, planner, home, vault
+    case glance = "today", noda, planner, money, home, vault
     var id: String { rawValue }
     var title: String {
         switch self {
         case .glance: return "Glance"; case .noda: return "Noda"; case .planner: return "Planner"
+        case .money: return "Finance"
         case .home: return "Home"; case .vault: return "Vault"
         }
     }
     var icon: String {
         switch self {
         case .glance: return Icon.glance; case .noda: return Icon.noda; case .planner: return Icon.planner
+        case .money: return Icon.money
         case .home: return Icon.home; case .vault: return Icon.vault
         }
     }
