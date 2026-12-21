@@ -38,6 +38,11 @@ struct DevicesScreen: View {
                                message: "Scan your network to find lights and TVs.",
                                actionTitle: "Scan now") { Task { scanResult = await store.scan() } }
                 } else {
+                    if !store.climates.isEmpty {
+                        group("Climate") {
+                            ForEach(store.climates) { d in ThermostatRow(store: store, device: d) }
+                        }
+                    }
                     if !store.lights.isEmpty {
                         group("Lights") {
                             ForEach(Array(store.lights.enumerated()), id: \.element.id) { i, d in LightRow(store: store, device: d).stagger(i) }
@@ -113,6 +118,125 @@ struct Renamable: ViewModifier {
                 Button("Cancel", role: .cancel) {}
             }
             .alert("Couldn't save that name", isPresented: $failed) { Button("OK", role: .cancel) {} }
+    }
+}
+
+/// A thermostat: the room temperature large, the set point with − and +, and its modes.
+struct ThermostatRow: View {
+    @ObservedObject var store: HomeStore
+    let device: Device
+    @State private var failed = false
+    @State private var shake: CGFloat = 0
+    @State private var note: String?
+
+    private var st: DeviceState { device.state }
+    private var fahrenheit: Bool { (st.units ?? "F").uppercased() != "C" }
+    private func value(_ t: DeviceState.Temp?) -> Double? { fahrenheit ? t?.f : t?.c }
+    private var unit: String { fahrenheit ? "°F" : "°C" }
+
+    var body: some View {
+        let pending = store.pending.contains(device.id)
+        let mode = st.mode ?? "off"
+        VStack(alignment: .leading, spacing: Space.m) {
+            HStack(alignment: .firstTextBaseline) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(device.name).font(TypeScale.title).foregroundColor(Palette.text).lineLimit(1)
+                    Text(statusLine).font(TypeScale.caption).foregroundColor(actionColor).monospacedDigit()
+                }
+                Spacer()
+                if pending { ProgressView().tint(Palette.textDim).scaleEffect(0.8) }
+                Text(value(st.temperature).map { "\(Int($0.rounded()))°" } ?? "--")
+                    .font(.system(size: 44, weight: .medium, design: .rounded)).monospacedDigit()
+                    .foregroundColor(Palette.text)
+                    .accessibilityLabel(value(st.temperature).map { "Room \(Int($0.rounded())) degrees" } ?? "Room temperature unknown")
+            }
+
+            HStack(spacing: Space.m) {
+                stepButton("minus", "Lower the set point", -1)
+                VStack(spacing: 0) {
+                    Text("Set to").font(.system(.caption2, weight: .semibold)).foregroundColor(Palette.faint)
+                    Text(mode == "off" ? "Off" : (value(st.target).map { "\(Int($0.rounded()))\(unit)" } ?? "--"))
+                        .font(.system(.title2, design: .rounded, weight: .semibold)).monospacedDigit()
+                        .foregroundColor(mode == "heat" ? Palette.now : mode == "cool" ? Palette.Block.calendar : Palette.textDim)
+                }
+                .frame(maxWidth: .infinity)
+                .accessibilityElement(children: .combine)
+                stepButton("plus", "Raise the set point", 1)
+            }
+            .disabled(!device.online || pending || mode == "off")
+
+            HStack(spacing: Space.s) {
+                ForEach(st.modes ?? ["off", "heat", "cool"], id: \.self) { m in
+                    Button { setMode(m) } label: {
+                        Label(m.capitalized, systemImage: m == "heat" ? "flame" : m == "cool" ? "snowflake" : m == "off" ? Icon.power : "thermometer")
+                            .font(.system(.footnote, weight: .semibold))
+                            .foregroundColor(m == mode ? Palette.shell : Palette.text)
+                            .frame(maxWidth: .infinity, minHeight: 40)
+                            .background(RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                .fill(m == mode ? modeColor(m) : Palette.key))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(m == mode ? .isSelected : [])
+                }
+            }
+            .disabled(!device.online || pending)
+
+            if let note { Text(note).font(TypeScale.caption).foregroundColor(Palette.gold).fixedSize(horizontal: false, vertical: true) }
+        }
+        .row(highlighted: true)
+        .modifier(CommandFeedback(pending: pending, failed: failed, shake: shake))
+        .modifier(Renamable(store: store, device: device))
+        .contextMenu {
+            Button { Task { _ = await store.climate(device, "refresh", "") } } label: { Label("Read it again", systemImage: Icon.sync) }
+        }
+    }
+
+    private var statusLine: String {
+        var parts: [String] = []
+        if !device.online { parts.append("Offline") }
+        switch st.action { case "heating": parts.append("Heating"); case "cooling": parts.append("Cooling"); default: parts.append("Idle") }
+        if let h = st.humidity { parts.append("\(h)% humidity") }
+        return parts.joined(separator: " · ")
+    }
+
+    private var actionColor: Color {
+        switch st.action { case "heating": return Palette.now; case "cooling": return Palette.Block.calendar; default: return Palette.faint }
+    }
+
+    private func modeColor(_ m: String) -> Color {
+        m == "heat" ? Palette.now : m == "cool" ? Palette.Block.calendar : Palette.accent
+    }
+
+    private func stepButton(_ icon: String, _ label: String, _ by: Double) -> some View {
+        Button { step(by) } label: {
+            Image(systemName: icon).font(.system(.title3, weight: .bold)).foregroundColor(Palette.text)
+                .frame(width: 52, height: 44)
+                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Palette.key))
+        }
+        .buttonStyle(PressStyle())
+        .accessibilityLabel(label)
+    }
+
+    private func step(_ by: Double) {
+        guard let cur = value(st.target) else { return }
+        var next = fahrenheit ? cur.rounded() + by : (cur * 2).rounded() / 2 + by * 0.5
+        if let lo = value(st.range?.min) { next = max(next, lo.rounded(.up)) }
+        if let hi = value(st.range?.max) { next = min(next, hi.rounded(.down)) }
+        run("target", fahrenheit ? String(Int(next)) : String(next))
+    }
+
+    private func setMode(_ m: String) {
+        guard m != st.mode else { return }
+        run("mode", m)
+    }
+
+    private func run(_ what: String, _ value: String) {
+        Haptics.tap()
+        failed = false; note = nil
+        Task {
+            let r = await store.climate(device, what, value)
+            if !r.ok { failed = true; note = r.error ?? "The thermostat didn't take that. Try again." }
+        }
     }
 }
 

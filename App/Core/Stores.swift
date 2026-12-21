@@ -83,6 +83,8 @@ final class Link: ObservableObject {
 final class HomeStore: ObservableObject {
     let link: Link
     @Published var devices: [Device] = []
+    /// The hub's sentence for the last thermostat command it refused.
+    @Published var climateError: String?
     @Published var shopping: [ShoppingItem] = []
     @Published var events: [HomeEvent] = []
     @Published var pending: Set<String> = []          // ids with a command in flight
@@ -101,6 +103,7 @@ final class HomeStore: ObservableObject {
         // Everything below runs through ActionCenter, by name, so proposals and undo survive a relaunch.
         actions.register("home.power") { [weak self] p in await self?.doPower(p) ?? .failed }
         actions.register("home.key") { [weak self] p in await self?.doKey(p) ?? .failed }
+        actions.register("home.climate") { [weak self] p in await self?.doClimate(p) ?? .failed }
         actions.register("home.list.add") { [weak self] p in await self?.doAdd(p) ?? .failed }
         actions.register("home.list.done") { [weak self] p in await self?.doDone(p) ?? .failed }
         actions.register("home.list.remove") { [weak self] p in await self?.doRemove(p) ?? .failed }
@@ -108,7 +111,8 @@ final class HomeStore: ObservableObject {
 
     var lights: [Device] { devices.filter { $0.isLight } }
     var screens: [Device] { devices.filter { $0.isScreen } }
-    var others: [Device] { devices.filter { !$0.isLight && !$0.isScreen } }
+    var climates: [Device] { devices.filter { $0.isClimate } }
+    var others: [Device] { devices.filter { !$0.isLight && !$0.isScreen && !$0.isClimate } }
     var onlineCount: Int { devices.filter(\.online).count }
     var lightsOn: Int { lights.filter(\.isOn).count }
 
@@ -156,6 +160,22 @@ final class HomeStore: ObservableObject {
         )).ok
     }
 
+    /// Thermostat: set point ("target", in the units shown), mode ("mode"), or a live re-read ("refresh").
+    func climate(_ device: Device, _ what: String, _ value: String) async -> (ok: Bool, error: String?) {
+        let summary: String
+        switch what {
+        case "target": summary = "Set \(device.name) to \(value)°"
+        case "mode": summary = "Set \(device.name) to \(value)"
+        default: summary = "Refresh \(device.name)"
+        }
+        climateError = nil
+        let ok = await actions.submit(ActionRequest(
+            kind: .deviceControl, action: "home.climate", params: ["device": device.id, "what": what, "value": value],
+            summary: summary, dataUsed: [SourceRef(kind: "device", id: device.id, label: device.name)]
+        )).ok
+        return (ok, climateError)
+    }
+
     /// Remote keys aren't logged when you press them yourself.
     func press(_ device: Device, _ action: String) async -> Bool {
         await actions.submit(ActionRequest(
@@ -182,6 +202,60 @@ final class HomeStore: ObservableObject {
                        label: "Turn \(device.name) \(was ? "on" : "off")")
         }
         return .init(ok: ok, undo: undo)
+    }
+
+    private func doClimate(_ p: [String: String]) async -> ActionCenter.Result {
+        guard let id = p["device"], let what = p["what"], let device = devices.first(where: { $0.id == id }) else { return .failed }
+        let value = p["value"] ?? ""
+        if what == "refresh" {
+            pending.insert(id); defer { pending.remove(id) }
+            guard let d: Device = try? await link.client.post("smarthome/devices/\(id)/refresh", nil, timeout: 20) else { return .failed }
+            update(id) { $0 = d }; persist()
+            return .init(ok: true)
+        }
+        let before = device
+        var params: [String: Any] = [:]
+        var undo: UndoRecipe?
+        if what == "target", let v = Double(value) {
+            let fahrenheit = (device.state.units ?? "F").uppercased() != "C"
+            params = fahrenheit ? ["fahrenheit": v] : ["celsius": v]
+            update(id) { d in
+                var t = d.state.target ?? DeviceState.Temp()
+                if fahrenheit { t.f = v; t.c = (v - 32) * 5 / 9 } else { t.c = v; t.f = v * 9 / 5 + 32 }
+                d.state.target = t
+            }
+            if let old = fahrenheit ? before.state.target?.f : before.state.target?.c {
+                undo = UndoRecipe(action: "home.climate", params: ["device": id, "what": "target", "value": String(old)],
+                                  label: "Set \(device.name) back to \(Int(old.rounded()))°")
+            }
+        } else if what == "mode" {
+            params = ["mode": value]
+            update(id) { $0.state.mode = value; $0.state.power = value != "off" }
+            if let old = before.state.mode {
+                undo = UndoRecipe(action: "home.climate", params: ["device": id, "what": "mode", "value": old],
+                                  label: "Set \(device.name) back to \(old)")
+            }
+        } else { return .failed }
+        let r = await commandResult(device, what, params)
+        if !r.ok { update(id) { $0 = before }; climateError = r.error }
+        return .init(ok: r.ok, undo: r.ok ? undo : nil)
+    }
+
+    /// Like `command`, but keeps the hub's plain-sentence error ("this thermostat has no auto mode").
+    private func commandResult(_ device: Device, _ action: String, _ params: [String: Any]) async -> (ok: Bool, error: String?) {
+        pending.insert(device.id)
+        defer { pending.remove(device.id) }
+        do {
+            let r: CommandResult = try await BackgroundGuard.run("omb.command") {
+                try await link.client.post("smarthome/devices/\(device.id)/command", ["action": action, "params": params])
+            }
+            if let d = r.device { update(device.id) { $0 = d } }
+            persist()
+            return (r.ok, r.ok ? nil : r.error)
+        } catch {
+            link.fail(error)
+            return (false, nil)
+        }
     }
 
     private func doKey(_ p: [String: String]) async -> ActionCenter.Result {

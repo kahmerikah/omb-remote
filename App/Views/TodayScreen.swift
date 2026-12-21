@@ -327,6 +327,35 @@ struct TodayScreen: View {
                 }
             }
 
+            ForEach(home.climates) { t in
+                let f = (t.state.units ?? "F").uppercased() != "C"
+                let room = f ? t.state.temperature?.f : t.state.temperature?.c
+                let set = f ? t.state.target?.f : t.state.target?.c
+                Button { Haptics.tap(); openTab(.home) } label: {
+                    GlassTile {
+                        HStack {
+                            Image(systemName: t.state.mode == "cool" ? "snowflake" : "thermometer.medium")
+                                .font(.system(size: 20, weight: .semibold)).foregroundColor(.white)
+                                .frame(width: 44, height: 44)
+                                .background(Circle().fill(t.state.mode == "heat" ? Palette.Key.orange
+                                                          : t.state.mode == "cool" ? Palette.Key.blue : Color.white.opacity(0.16)))
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(t.name).font(.system(.subheadline, weight: .semibold)).foregroundColor(Palette.text).lineLimit(1)
+                                Text(t.state.mode == "off" || t.state.mode == nil ? "Off"
+                                     : "\(t.state.mode!.capitalized) to \(set.map { "\(Int($0.rounded()))°" } ?? "--")")
+                                    .font(.system(.caption, weight: .medium)).foregroundColor(Palette.textDim)
+                            }
+                            Spacer()
+                            Text(room.map { "\(Int($0.rounded()))°" } ?? "--")
+                                .font(.system(size: 34, weight: .medium, design: .rounded)).monospacedDigit()
+                                .foregroundColor(Palette.text)
+                        }
+                        .accessibilityElement(children: .combine)
+                    }
+                }
+                .buttonStyle(.plain)
+            }
+
             GlassTile {
                 HStack {
                     Image(systemName: Icon.home).font(.system(size: 20, weight: .semibold)).foregroundColor(Palette.text)
