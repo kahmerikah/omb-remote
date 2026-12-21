@@ -40,7 +40,7 @@ struct DayDialView: View {
                 }
             }
         }
-        .background(Palette.lcd.ignoresSafeArea())
+        .background(Palette.shell.ignoresSafeArea())
         .contentShape(Rectangle())
         .gesture(DragGesture(minimumDistance: 30).onEnded { g in
             guard abs(g.translation.width) > abs(g.translation.height) else { return }
