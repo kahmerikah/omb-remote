@@ -156,7 +156,7 @@ struct ThermostatRow: View {
                 VStack(spacing: 0) {
                     Text("Set to").font(.system(.caption2, weight: .semibold)).foregroundColor(Palette.faint)
                     Text(mode == "off" ? "Off" : (value(st.target).map { "\(Int($0.rounded()))\(unit)" } ?? "--"))
-                        .font(.system(.title2, weight: .semibold, design: .rounded)).monospacedDigit()
+                        .font(.system(.title2, design: .rounded, weight: .semibold)).monospacedDigit()
                         .foregroundColor(mode == "heat" ? Palette.now : mode == "cool" ? Palette.Block.calendar : Palette.textDim)
                 }
                 .frame(maxWidth: .infinity)
