@@ -1,11 +1,12 @@
 import SwiftUI
 
-/// The Money tab: Erykah, Noda's money crew member, showing your accounts. Its own look on purpose, after the
-/// reference shots: near-black stacks, lime for what matters, violet as the second colour, big numbers with a
-/// raised "$". Read only: nothing on this screen moves money.
+/// The Finance tab. For now it shows Erykah, the paper-trading app on the PS4: equity, a chart you can scrub,
+/// the day in three tiles, open positions as cards, Erykah's latest note, her agents and recent trades.
+/// Its own look on purpose, after the reference shots: near-black stacks, lime for what matters, violet second,
+/// big numbers with a raised "$". Read only: nothing on this screen trades.
 struct MoneyScreen: View {
     @ObservedObject var store: MoneyStore
-    @State private var range: MoneyRange = .month
+    @State private var range: MoneyRange = .week
     @State private var scrub: Int?
 
     var body: some View {
@@ -13,12 +14,13 @@ struct MoneyScreen: View {
             VStack(alignment: .leading, spacing: Space.l) {
                 header
                 hero
-                if store.state == .ok || !store.accounts.isEmpty {
+                if store.status.available {
                     chart
                     rangePills
                     tiles
-                    accounts
+                    positions
                     note
+                    agents
                     recent
                 } else {
                     emptyCard
@@ -39,7 +41,13 @@ struct MoneyScreen: View {
         .padding(.horizontal, Space.s)
         .padding(.bottom, Space.s)
         .refreshable { await store.refresh() }
-        .task { await store.refresh() }
+        .task {
+            // Every 30 seconds while the tab is open; the engine's feed is about that fresh.
+            while !Task.isCancelled {
+                await store.refresh()
+                try? await Task.sleep(nanoseconds: 30_000_000_000)
+            }
+        }
         .environment(\.colorScheme, .dark)
     }
 
@@ -49,8 +57,16 @@ struct MoneyScreen: View {
         HStack(spacing: Space.m) {
             ErykahBadge(size: 52)
             VStack(alignment: .leading, spacing: 2) {
-                Text("Hello, I'm").font(.system(size: 13)).foregroundColor(Money.dim)
-                Text("Erykah").font(.system(size: 22, weight: .semibold)).foregroundColor(.white)
+                Text(subtitle).font(.system(size: 13)).foregroundColor(Money.dim).lineLimit(1)
+                HStack(spacing: 6) {
+                    Text("Erykah").font(.system(size: 22, weight: .semibold)).foregroundColor(.white)
+                    if store.status.paper != false && store.status.available {
+                        Text("PAPER").font(.system(size: 10, weight: .bold)).kerning(0.6)
+                            .foregroundColor(Money.ink)
+                            .padding(.horizontal, 6).padding(.vertical, 2)
+                            .background(Capsule().fill(Money.lime))
+                    }
+                }
             }
             Spacer()
             Button { Haptics.tap(); Task { await store.refresh() } } label: {
@@ -64,6 +80,14 @@ struct MoneyScreen: View {
         }
     }
 
+    private var subtitle: String {
+        guard store.status.available else { return "Trading" }
+        var parts: [String] = [store.status.account?.marketOpen == true ? "Market open" : "Market closed"]
+        if let u = store.updated { parts.append("updated " + Fmt.ago(u).lowercased()) }
+        if store.status.stale == true { parts.append("feed is behind") }
+        return parts.joined(separator: " · ")
+    }
+
     // MARK: hero numbers
 
     private var hero: some View {
@@ -71,20 +95,19 @@ struct MoneyScreen: View {
         let shown = scrub.flatMap { points.indices.contains($0) ? points[$0] : nil }
         return HStack(alignment: .top) {
             VStack(alignment: .leading, spacing: 6) {
-                BigAmount(value: shown?.value ?? store.total, size: 46, known: !store.accounts.isEmpty)
+                BigAmount(value: shown?.value ?? store.equity, size: 46, known: store.status.available)
                 HStack(spacing: 6) {
-                    Text(shown.map { $0.date.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()) }
-                         ?? "Total balance")
+                    Text(shown.map { $0.date.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day().hour().minute()) }
+                         ?? "Equity")
                         .font(.system(size: 14)).foregroundColor(Money.dim)
                     if shown == nil, let c = store.change(range) { ChangeChip(percent: c) }
                 }
             }
             Spacer(minLength: Space.s)
             VStack(alignment: .leading, spacing: 6) {
-                (Text("\(store.accounts.count)").font(.system(size: 46, weight: .medium)).kerning(-1)
-                 + Text(" accts").font(.system(size: 13)).foregroundColor(Money.dim).baselineOffset(22))
+                Text("\(store.positions.count)").font(.system(size: 46, weight: .medium)).kerning(-1)
                     .foregroundColor(.white).monospacedDigit()
-                Text("Linked").font(.system(size: 14)).foregroundColor(Money.dim)
+                Text("Positions").font(.system(size: 14)).foregroundColor(Money.dim)
             }
         }
         .accessibilityElement(children: .combine)
@@ -96,7 +119,7 @@ struct MoneyScreen: View {
         let points = store.series(range)
         let values = points.map(\.value)
         let lo = values.min() ?? 0, hi = values.max() ?? 1
-        let span = max(hi - lo, max(abs(hi) * 0.02, 1))
+        let span = max(hi - lo, max(abs(hi) * 0.002, 1))
         return GeometryReader { geo in
             let w = geo.size.width, h = geo.size.height
             let step = points.count > 1 ? w / CGFloat(points.count - 1) : w
@@ -108,7 +131,6 @@ struct MoneyScreen: View {
                 }
             }
             ZStack(alignment: .topLeading) {
-                // Fill under the line, fading to the ink.
                 Path { p in
                     p.addPath(line)
                     p.addLine(to: CGPoint(x: w, y: h)); p.addLine(to: CGPoint(x: 0, y: h)); p.closeSubpath()
@@ -126,13 +148,6 @@ struct MoneyScreen: View {
                     Circle().fill(Color.white).frame(width: 12, height: 12)
                         .overlay(Circle().stroke(Money.lime, lineWidth: 3))
                         .position(x: x, y: py)
-                    if scrub == nil {
-                        (Text(MoneyStore.money(values[i])).font(.system(size: 18, weight: .medium))
-                         + Text(" $").font(.system(size: 10)).baselineOffset(8))
-                            .foregroundColor(.white).monospacedDigit()
-                            .fixedSize()
-                            .position(x: max(min(x - 70, w - 70), 60), y: min(py + 28, h - 12))
-                    }
                 }
             }
             .contentShape(Rectangle())
@@ -147,8 +162,8 @@ struct MoneyScreen: View {
         }
         .frame(height: 190)
         .accessibilityElement()
-        .accessibilityLabel("Balance over \(range.rawValue)")
-        .accessibilityValue(store.change(range).map { String(format: "%+.1f percent", $0) } ?? "no change")
+        .accessibilityLabel("Equity over \(range.rawValue)")
+        .accessibilityValue(store.change(range).map { String(format: "%+.2f percent", $0) } ?? "no change")
     }
 
     private var rangePills: some View {
@@ -167,68 +182,79 @@ struct MoneyScreen: View {
         }
     }
 
-    // MARK: this month, as three tiles
+    // MARK: the day, as three tiles
 
     private var tiles: some View {
-        HStack(spacing: Space.s) {
-            MoneyTile(icon: "arrow.up.right", title: "Spent", value: store.monthOut, fill: Money.card, ink: .white)
-            MoneyTile(icon: "arrow.down.left", title: "Came in", value: store.monthIn, fill: Money.violet, ink: .white)
-            MoneyTile(icon: "creditcard", title: "Owed", value: store.debt, fill: Money.lime, ink: Money.ink)
+        let a = store.status.account
+        return HStack(spacing: Space.s) {
+            MoneyTile(icon: "chart.line.uptrend.xyaxis", title: "Today",
+                      text: a?.dayPnl.map { MoneyStore.signed($0, cents: false) } ?? "—", fill: Money.card, ink: .white)
+            MoneyTile(icon: "banknote", title: "Cash",
+                      text: a?.cash.map { "$" + MoneyStore.money($0, cents: false) } ?? "—", fill: Money.violet, ink: .white)
+            MoneyTile(icon: "bolt", title: "Buying power",
+                      text: a?.buyingPower.map { "$" + MoneyStore.money($0, cents: false) } ?? "—", fill: Money.lime, ink: Money.ink)
         }
     }
 
-    // MARK: accounts, as cards that scroll sideways
+    // MARK: positions, as cards that scroll sideways
 
-    private var accounts: some View {
+    private var positions: some View {
         VStack(alignment: .leading, spacing: Space.m) {
-            sectionTitle("Accounts", trailing: store.source.map { "from \($0.title)" })
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: Space.m) {
-                    ForEach(Array(store.accounts.enumerated()), id: \.element.id) { i, a in
-                        AccountCard(account: a, highlighted: i == 0)
+            sectionTitle("Holding", trailing: store.positions.isEmpty ? nil : "\(store.positions.count) open")
+            if store.positions.isEmpty {
+                Text("No open positions. Erykah's agents are in cash.").font(.system(size: 14)).foregroundColor(Money.dim)
+            } else {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: Space.m) {
+                        ForEach(Array(store.positions.enumerated()), id: \.element.id) { i, p in
+                            PositionCard(position: p, highlighted: i == 0)
+                        }
                     }
+                    .padding(.trailing, Space.l)
                 }
-                .padding(.trailing, Space.l)
+                .padding(.trailing, -Space.l)
             }
-            .padding(.trailing, -Space.l)
         }
     }
 
     // MARK: Erykah's note
 
-    private var note: some View {
-        HStack(alignment: .top, spacing: Space.m) {
-            ErykahBadge(size: 34)
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Erykah").font(.system(size: 13, weight: .semibold)).foregroundColor(Money.lime)
-                Text(noteText).font(.system(size: 15)).foregroundColor(.white)
-                    .fixedSize(horizontal: false, vertical: true)
+    @ViewBuilder private var note: some View {
+        if let text = store.status.note, !text.isEmpty {
+            HStack(alignment: .top, spacing: Space.m) {
+                ErykahBadge(size: 34)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Erykah").font(.system(size: 13, weight: .semibold)).foregroundColor(Money.lime)
+                    Text(text).font(.system(size: 15)).foregroundColor(.white)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .padding(Space.l)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 26, style: .continuous).fill(Money.card))
+        }
+    }
+
+    // MARK: agents
+
+    @ViewBuilder private var agents: some View {
+        if !store.agents.isEmpty {
+            VStack(alignment: .leading, spacing: Space.m) {
+                sectionTitle("Agents", trailing: "\(store.agents.filter { $0.enabled != false }.count) on")
+                ForEach(store.agents) { a in AgentRow(agent: a) }
             }
         }
-        .padding(Space.l)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 26, style: .continuous).fill(Money.card))
     }
 
-    private var noteText: String {
-        let out = store.monthOut, inn = store.monthIn
-        if out == 0 && inn == 0 { return "Nothing has moved this month yet. I'll keep an eye on it." }
-        var s = "This month $\(MoneyStore.money(out, cents: false)) went out and $\(MoneyStore.money(inn, cents: false)) came in"
-        if let top = store.topCategories.first { s += ". Most of it went to \(top.name.lowercased())" }
-        s += "."
-        if store.debt > 0 { s += " You owe $\(MoneyStore.money(store.debt, cents: false)) across your cards and loans." }
-        return s
-    }
-
-    // MARK: recent transactions
+    // MARK: recent trades
 
     private var recent: some View {
         VStack(alignment: .leading, spacing: Space.m) {
-            sectionTitle("Recent", trailing: nil)
-            if store.transactions.isEmpty {
-                Text("No transactions yet.").font(.system(size: 14)).foregroundColor(Money.dim)
+            sectionTitle("Recent trades", trailing: nil)
+            if store.trades.isEmpty {
+                Text("No trades yet.").font(.system(size: 14)).foregroundColor(Money.dim)
             }
-            ForEach(store.transactions.prefix(12)) { t in TransactionRow(tx: t) }
+            ForEach(store.trades.prefix(15)) { t in TradeRow(trade: t) }
         }
     }
 
@@ -262,19 +288,19 @@ struct MoneyScreen: View {
 
     private var emptyTitle: String {
         switch store.state {
-        case .loading, .idle: return "Checking your accounts"
-        case .signedOut: return "Sign in first"
-        case .failed: return "Can't reach your money"
-        default: return "No accounts yet"
+        case .loading, .idle: return "Checking on Erykah"
+        case .signedOut: return "Sign in to Home first"
+        case .failed: return "Can't reach Erykah"
+        default: return "Erykah isn't reporting"
         }
     }
 
     private var emptyBody: String {
         switch store.state {
-        case .loading, .idle: return "Erykah is asking the Vault for your balances."
-        case .signedOut: return "Erykah reads your accounts from the Vault or the Home hub. Sign in to either one on its tab, then come back."
+        case .loading, .idle: return "Asking the hub for Erykah's account."
+        case .signedOut: return "Erykah reports through your Home hub. Sign in on the Home tab, then come back."
         case .failed(let m): return m
-        default: return "Link a bank in the Vault's Financial page (Plaid), or add an account there, and Erykah will show it here."
+        default: return "The hub hasn't heard from Erykah yet. She runs on the PS4 next to the hub; once her feed starts, her account shows up here."
         }
     }
 }
@@ -291,7 +317,7 @@ enum Money {
     static let dim = Color.white.opacity(0.62)
 }
 
-/// Erykah's mark: a lime coin with an "E", in a thin lime ring.
+/// Erykah's mark: an "E" on a dark coin in a dashed lime ring.
 struct ErykahBadge: View {
     var size: CGFloat
     var body: some View {
@@ -306,7 +332,7 @@ struct ErykahBadge: View {
     }
 }
 
-/// "148,486 $" with the dollar sign raised, as in the reference.
+/// "99,813 $" with the dollar sign raised, as in the reference.
 struct BigAmount: View {
     let value: Double
     var size: CGFloat
@@ -325,7 +351,7 @@ struct ChangeChip: View {
     let percent: Double
     var body: some View {
         let up = percent >= 0
-        Text((up ? "▲" : "▼") + String(format: "%.1f%%", abs(percent)))
+        Text((up ? "▲" : "▼") + String(format: "%.2f%%", abs(percent)))
             .font(.system(size: 11, weight: .semibold)).monospacedDigit()
             .foregroundColor(up ? Money.lime : Money.red)
             .padding(.horizontal, 7).padding(.vertical, 3)
@@ -336,16 +362,16 @@ struct ChangeChip: View {
 private struct MoneyTile: View {
     let icon: String
     let title: String
-    let value: Double
+    let text: String
     let fill: Color
     let ink: Color
     var body: some View {
         VStack(alignment: .leading, spacing: Space.s) {
             Image(systemName: icon).font(.system(size: 16, weight: .semibold))
             Spacer(minLength: 0)
-            Text("$" + MoneyStore.money(value, cents: false)).font(.system(size: 17, weight: .semibold))
+            Text(text).font(.system(size: 17, weight: .semibold))
                 .monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
-            Text(title).font(.system(size: 12)).opacity(0.75)
+            Text(title).font(.system(size: 12)).opacity(0.75).lineLimit(1)
         }
         .foregroundColor(ink)
         .padding(Space.m)
@@ -355,26 +381,31 @@ private struct MoneyTile: View {
     }
 }
 
-private struct AccountCard: View {
-    let account: MoneyAccount
+private struct PositionCard: View {
+    let position: ErykahStatus.Position
     let highlighted: Bool
     var body: some View {
         let ink = highlighted ? Money.ink : Color.white
         VStack(alignment: .leading, spacing: Space.m) {
             HStack(alignment: .top) {
-                Text(account.title).font(.system(size: 19, weight: .medium)).lineLimit(1)
+                Text(position.symbol).font(.system(size: 22, weight: .semibold)).kerning(1).lineLimit(1)
                 Spacer(minLength: Space.s)
-                Image(systemName: "arrow.up.right").font(.system(size: 15, weight: .medium))
+                Image(systemName: position.qty < 0 ? "arrow.down.right" : "arrow.up.right")
+                    .font(.system(size: 15, weight: .medium))
                     .frame(width: 42, height: 42)
                     .background(Circle().fill(highlighted ? Color.black.opacity(0.08) : Money.cardHi))
             }
-            Text(account.detail).font(.system(size: 13)).opacity(0.7).lineLimit(1)
-            BigAmount(value: account.signedBalance, size: 34, color: ink)
-            HStack {
-                Text(account.isDebt ? "Owed" : "Available").font(.system(size: 14, weight: .semibold))
+            Text(qtyLine).font(.system(size: 13)).opacity(0.7).lineLimit(1)
+            BigAmount(value: position.value, size: 34, color: ink)
+            HStack(spacing: 6) {
+                Text(position.agent?.replacingOccurrences(of: "-", with: " ").capitalized ?? "Erykah")
+                    .font(.system(size: 14, weight: .semibold)).lineLimit(1)
                 Spacer()
-                Image(systemName: account.isDebt ? "creditcard" : "checkmark")
-                    .font(.system(size: 13, weight: .semibold))
+                if let pct = position.pnlPercent {
+                    Text((pct >= 0 ? "▲" : "▼") + String(format: "%.1f%%", abs(pct)))
+                        .font(.system(size: 13, weight: .semibold)).monospacedDigit()
+                        .foregroundColor(highlighted ? Money.ink : (pct >= 0 ? Money.lime : Money.red))
+                }
             }
         }
         .foregroundColor(ink)
@@ -383,29 +414,69 @@ private struct AccountCard: View {
         .background(RoundedRectangle(cornerRadius: 28, style: .continuous).fill(highlighted ? Money.lime : Money.card))
         .accessibilityElement(children: .combine)
     }
+
+    private var qtyLine: String {
+        let q = position.qty.formatted(.number.precision(.fractionLength(0...4)))
+        if let a = position.avgEntryPrice { return "\(q) @ $\(MoneyStore.money(a))" }
+        return "\(q) shares"
+    }
 }
 
-private struct TransactionRow: View {
-    let tx: MoneyTransaction
+private struct AgentRow: View {
+    let agent: ErykahStatus.Agent
     var body: some View {
-        let out = tx.value < 0
+        let on = agent.enabled != false
         HStack(spacing: Space.m) {
-            Text(String(tx.title.prefix(1)).uppercased())
-                .font(.system(size: 16, weight: .semibold)).foregroundColor(.white)
-                .frame(width: 44, height: 44)
-                .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Money.cardHi))
+            Circle().fill(on ? Money.lime : Color.white.opacity(0.25)).frame(width: 8, height: 8)
             VStack(alignment: .leading, spacing: 2) {
-                Text(tx.title).font(.system(size: 15, weight: .semibold)).foregroundColor(.white).lineLimit(1)
-                Text([tx.category?.capitalized, tx.pending == true ? "Pending" : nil].compactMap { $0 }
-                        .joined(separator: " · ").ifEmpty("Transaction"))
-                    .font(.system(size: 12)).foregroundColor(Money.dim).lineLimit(1)
+                Text(agent.name.replacingOccurrences(of: "-", with: " ").capitalized)
+                    .font(.system(size: 15, weight: .semibold)).foregroundColor(.white).lineLimit(1)
+                Text(agent.doing ?? agent.state ?? (on ? "On" : "Off"))
+                    .font(.system(size: 12)).foregroundColor(Money.dim).lineLimit(2)
             }
             Spacer(minLength: Space.s)
             VStack(alignment: .trailing, spacing: 2) {
-                Text((out ? "−$" : "+$") + MoneyStore.money(abs(tx.value)))
-                    .font(.system(size: 15, weight: .semibold)).monospacedDigit()
-                    .foregroundColor(out ? .white : Money.lime)
-                Text(tx.date.map { $0.formatted(.dateTime.month(.abbreviated).day()) } ?? "")
+                if let p = agent.todayPnl {
+                    Text(MoneyStore.signed(p)).font(.system(size: 15, weight: .semibold)).monospacedDigit()
+                        .foregroundColor(p >= 0 ? Money.lime : Money.red)
+                }
+                if let t = agent.totalPnl {
+                    Text("total " + MoneyStore.signed(t, cents: false)).font(.system(size: 12)).monospacedDigit()
+                        .foregroundColor(Money.dim)
+                }
+            }
+        }
+        .padding(Space.m)
+        .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(Money.card))
+        .opacity(on ? 1 : 0.6)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+private struct TradeRow: View {
+    let trade: ErykahStatus.Trade
+    var body: some View {
+        HStack(spacing: Space.m) {
+            Text(trade.isBuy ? "B" : "S")
+                .font(.system(size: 15, weight: .bold))
+                .foregroundColor(trade.isBuy ? Money.ink : .white)
+                .frame(width: 44, height: 44)
+                .background(RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .fill(trade.isBuy ? Money.lime : Money.violet))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(trade.symbol).font(.system(size: 15, weight: .semibold)).foregroundColor(.white)
+                Text(detail).font(.system(size: 12)).foregroundColor(Money.dim).lineLimit(1)
+            }
+            Spacer(minLength: Space.s)
+            VStack(alignment: .trailing, spacing: 2) {
+                if let p = trade.pnl {
+                    Text(MoneyStore.signed(p)).font(.system(size: 15, weight: .semibold)).monospacedDigit()
+                        .foregroundColor(p >= 0 ? Money.lime : Money.red)
+                } else if let px = trade.price {
+                    Text("$" + MoneyStore.money(px)).font(.system(size: 15, weight: .semibold)).monospacedDigit()
+                        .foregroundColor(.white)
+                }
+                Text(trade.date.map { $0.formatted(.dateTime.month(.abbreviated).day().hour().minute()) } ?? "")
                     .font(.system(size: 12)).foregroundColor(Money.dim)
             }
         }
@@ -413,8 +484,16 @@ private struct TransactionRow: View {
         .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(Money.card))
         .accessibilityElement(children: .combine)
     }
-}
 
-private extension String {
-    func ifEmpty(_ fallback: String) -> String { isEmpty ? fallback : self }
+    private var detail: String {
+        var parts: [String] = []
+        let side = trade.isBuy ? "Bought" : "Sold"
+        if let q = trade.qty {
+            var s = "\(side) \(q.formatted(.number.precision(.fractionLength(0...4))))"
+            if let px = trade.price, trade.pnl != nil { s += " @ $\(MoneyStore.money(px))" }
+            parts.append(s)
+        } else { parts.append(side) }
+        if let a = trade.agent { parts.append(a.replacingOccurrences(of: "-", with: " ")) }
+        return parts.joined(separator: " · ")
+    }
 }

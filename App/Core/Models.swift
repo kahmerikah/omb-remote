@@ -21,7 +21,7 @@ enum AppTab: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .glance: return "Glance"; case .noda: return "Noda"; case .planner: return "Planner"
-        case .money: return "Money"
+        case .money: return "Finance"
         case .home: return "Home"; case .vault: return "Vault"
         }
     }

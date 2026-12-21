@@ -122,7 +122,7 @@ struct RootView: View {
         case .home: return model.homeLink
         case .vault: return model.vaultLink
         case .glance, .planner: return model.activeLink
-        case .money: return model.money.source.map { model.link($0) } ?? model.vaultLink
+        case .money: return model.homeLink
         }
     }
 

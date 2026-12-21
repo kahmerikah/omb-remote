@@ -28,8 +28,6 @@ struct CrewMember: Identifiable, Equatable {
                    matches: ["forge", "coder", "code", "developer", "builder"]),
         CrewMember(id: "scout", name: "S.C.O.U.T.", role: "Research", icon: "binoculars", hue: 258,
                    matches: ["scout", "research", "researcher", "search", "web"]),
-        CrewMember(id: "erykah", name: "Erykah", role: "Money", icon: "dollarsign.circle", hue: 120,
-                   matches: ["erykah", "money", "finance", "financial", "budget", "bank", "spending"]),
     ]
 
     /// The member a job step names, if any ("F.O.R.G.E. is writing tests" → F.O.R.G.E.).

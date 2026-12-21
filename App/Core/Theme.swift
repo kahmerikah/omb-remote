@@ -110,7 +110,7 @@ enum Icon {
     static let today = "sun.max"
     static let glance = "eye"
     static let planner = "book.closed"
-    static let money = "dollarsign.circle"
+    static let money = "chart.line.uptrend.xyaxis"
     static let dial = "clock"
     static let crew = "person.3"
     static let reply = "arrowshape.turn.up.left"

@@ -1,181 +1,166 @@
 import Foundation
 import SwiftUI
 
-/// One account from the Vault's Financial OS (`GET /api/v1/financial/accounts`). Amounts arrive as strings.
-struct MoneyAccount: Codable, Identifiable, Equatable {
-    let id: String
-    let accountName: String
-    let accountType: String?
-    let accountSubtype: String?
-    let institutionName: String?
-    let mask: String?
-    let currency: String?
-    let balanceAvailable: String?
-    let balanceCurrent: String?
-    let createdAt: String?
-
-    var balance: Double { Double(balanceCurrent ?? balanceAvailable ?? "") ?? 0 }
-    /// Cards and loans count against the total.
-    var isDebt: Bool { ["credit", "loan"].contains((accountType ?? "").lowercased()) }
-    var signedBalance: Double { isDebt ? -abs(balance) : balance }
-    var title: String { institutionName?.isEmpty == false ? institutionName! : accountName }
-    var detail: String {
-        let kind = (accountSubtype ?? accountType ?? "account").capitalized
-        if let mask, !mask.isEmpty { return "\(kind) ·· \(mask)" }
-        return kind
+/// Erykah, the paper-trading app that runs next to the hub on the PS4, as the hub reports it
+/// (`GET /api/v1/erykah/status`, read only). Nothing in NODA places, changes or closes an order.
+struct ErykahStatus: Codable, Equatable {
+    struct Account: Codable, Equatable {
+        var equity: Double?
+        var cash: Double?
+        var buyingPower: Double?
+        var dayPnl: Double?
+        var marketOpen: Bool?
     }
-}
-
-/// One transaction (`GET /api/v1/financial/transactions`). Negative amounts are money going out.
-struct MoneyTransaction: Codable, Identifiable, Equatable {
-    let id: String
-    let name: String?
-    let merchantName: String?
-    let amount: String
-    let currency: String?
-    let category: String?
-    let transactionDate: String?
-    let pending: Bool?
-
-    var value: Double { Double(amount) ?? 0 }
-    var title: String { merchantName?.isEmpty == false ? merchantName! : (name ?? "Transaction") }
-    var date: Date? {
-        guard let s = transactionDate else { return nil }
-        return MoneyStore.day.date(from: String(s.prefix(10)))
+    struct Position: Codable, Equatable, Identifiable {
+        var symbol: String
+        var qty: Double
+        var avgEntryPrice: Double?
+        var currentPrice: Double?
+        var agent: String?
+        var id: String { symbol }
+        var value: Double { qty * (currentPrice ?? avgEntryPrice ?? 0) }
+        var pnl: Double? {
+            guard let c = currentPrice, let a = avgEntryPrice else { return nil }
+            return (c - a) * qty
+        }
+        var pnlPercent: Double? {
+            guard let c = currentPrice, let a = avgEntryPrice, a != 0 else { return nil }
+            return (c - a) / a * 100 * (qty < 0 ? -1 : 1)
+        }
     }
-}
+    struct Agent: Codable, Equatable, Identifiable {
+        var name: String
+        var enabled: Bool?
+        var state: String?
+        var doing: String?
+        var capital: Double?
+        var todayPnl: Double?
+        var totalPnl: Double?
+        var id: String { name }
+    }
+    struct Trade: Codable, Equatable, Identifiable {
+        var symbol: String
+        var side: String?
+        var qty: Double?
+        var price: Double?
+        var pnl: Double?
+        var agent: String?
+        var at: String?
+        var id: String { "\(symbol)|\(at ?? "")|\(side ?? "")|\(qty ?? 0)" }
+        var isBuy: Bool { (side ?? "").lowercased().hasPrefix("b") }
+        var date: Date? { Fmt.date(at) }
+    }
+    struct Point: Codable, Equatable {
+        var t: String
+        var equity: Double
+        var date: Date? { Fmt.date(t) }
+    }
 
-struct MoneyAccountsEnvelope: Decodable { let items: [MoneyAccount] }
-struct MoneyTransactionsEnvelope: Decodable { let items: [MoneyTransaction] }
-
-private struct MoneySnapshot: Codable {
-    var accounts: [MoneyAccount]
-    var transactions: [MoneyTransaction]
-    var source: String?
-    var updatedAt: Date?
+    var available: Bool = false
+    var updatedAt: String?
+    var stale: Bool?
+    var paper: Bool?
+    var account: Account?
+    var note: String?
+    var positions: [Position]?
+    var agents: [Agent]?
+    var recentTrades: [Trade]?
+    var history: [Point]?
 }
 
 /// The chart's time range, as on the pills under it.
 enum MoneyRange: String, CaseIterable, Identifiable {
-    case week = "1W", month = "1M", quarter = "3M", all = "All"
+    case day = "1D", week = "1W", month = "1M", all = "All"
     var id: String { rawValue }
-    var days: Int? {
-        switch self { case .week: return 7; case .month: return 30; case .quarter: return 90; case .all: return nil }
+    var seconds: TimeInterval? {
+        switch self {
+        case .day: return 86_400
+        case .week: return 7 * 86_400
+        case .month: return 30 * 86_400
+        case .all: return nil
+        }
     }
 }
 
-/// Erykah's ledger: accounts and recent transactions from the Financial OS, read only. It reads from the Vault
-/// first and falls back to the Home hub, since both run the same backend. Nothing here moves money.
+private struct ErykahSnapshot: Codable {
+    var status: ErykahStatus
+    var fetchedAt: Date?
+}
+
 @MainActor
 final class MoneyStore: ObservableObject {
     enum Phase: Equatable { case idle, loading, ok, notSetUp, signedOut, failed(String) }
 
-    let vaultLink: Link
-    let homeLink: Link
-    @Published var accounts: [MoneyAccount] = []
-    @Published var transactions: [MoneyTransaction] = []
+    let link: Link
+    @Published var status = ErykahStatus()
     @Published var state: Phase = .idle
-    @Published var source: Target?
-    @Published var updatedAt: Date?
+    @Published var fetchedAt: Date?
 
-    private let file = "money"
+    private let file = "erykah"
 
-    static let day: DateFormatter = {
-        let f = DateFormatter(); f.calendar = Calendar(identifier: .gregorian)
-        f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd"; return f
-    }()
-
-    init(vaultLink: Link, homeLink: Link) {
-        self.vaultLink = vaultLink
-        self.homeLink = homeLink
-        if let snap = SnapshotFile.load(file, as: MoneySnapshot.self) {
-            accounts = snap.accounts; transactions = snap.transactions
-            source = snap.source.flatMap(Target.init(rawValue:)); updatedAt = snap.updatedAt
-            if !accounts.isEmpty { state = .ok }
+    init(link: Link) {
+        self.link = link
+        if let snap = SnapshotFile.load(file, as: ErykahSnapshot.self) {
+            status = snap.status; fetchedAt = snap.fetchedAt
+            if snap.status.available { state = .ok }
         }
     }
 
-    var total: Double { accounts.reduce(0) { $0 + $1.signedBalance } }
-    var cash: Double { accounts.filter { !$0.isDebt }.reduce(0) { $0 + $1.balance } }
-    var debt: Double { accounts.filter(\.isDebt).reduce(0) { $0 + abs($1.balance) } }
+    var equity: Double { status.account?.equity ?? 0 }
+    var positions: [ErykahStatus.Position] { status.positions ?? [] }
+    var agents: [ErykahStatus.Agent] { status.agents ?? [] }
+    var trades: [ErykahStatus.Trade] { status.recentTrades ?? [] }
+    var updated: Date? { Fmt.date(status.updatedAt) }
 
-    /// Money out and in since the first of this month.
-    var monthOut: Double { thisMonth.filter { $0.value < 0 }.reduce(0) { $0 - $1.value } }
-    var monthIn: Double { thisMonth.filter { $0.value > 0 }.reduce(0) { $0 + $1.value } }
-    private var thisMonth: [MoneyTransaction] {
-        let cal = Calendar.current
-        guard let start = cal.dateInterval(of: .month, for: Date())?.start else { return [] }
-        return transactions.filter { ($0.date ?? .distantPast) >= start }
+    /// Day P&L as a percent of yesterday's close.
+    var dayPercent: Double? {
+        guard let pnl = status.account?.dayPnl, let eq = status.account?.equity, eq - pnl != 0 else { return nil }
+        return pnl / (eq - pnl) * 100
     }
 
-    /// Where the month's spending went, biggest first.
-    var topCategories: [(name: String, amount: Double)] {
-        var by: [String: Double] = [:]
-        for t in thisMonth where t.value < 0 { by[(t.category ?? "Other").capitalized, default: 0] -= t.value }
-        return by.sorted { $0.value > $1.value }.prefix(3).map { ($0.key, $0.value) }
-    }
-
-    /// The total walked back through the transactions, one point per day, oldest first.
+    /// Equity over the range, oldest first, ending at the current equity.
     func series(_ range: MoneyRange, now: Date = Date()) -> [(date: Date, value: Double)] {
-        let cal = Calendar.current
-        let today = cal.startOfDay(for: now)
-        let dated = transactions.compactMap { t in t.date.map { (cal.startOfDay(for: $0), t.value) } }
-        let earliest = dated.map(\.0).min() ?? today
-        let days = range.days ?? max(cal.dateComponents([.day], from: earliest, to: today).day ?? 0, 7)
-        var byDay: [Date: Double] = [:]
-        for (d, v) in dated { byDay[d, default: 0] += v }
-        var points: [(Date, Double)] = []
-        var balance = total
-        for i in 0...days {
-            guard let d = cal.date(byAdding: .day, value: -i, to: today) else { continue }
-            points.append((d, balance))
-            balance -= byDay[d] ?? 0          // the balance before that day's activity
+        var pts: [(Date, Double)] = (status.history ?? [])
+            .compactMap { p -> (Date, Double)? in p.date.map { ($0, p.equity) } }
+            .sorted { $0.0 < $1.0 }
+        if let s = range.seconds {
+            let from = now.addingTimeInterval(-s)
+            let before = pts.last { $0.0 < from }
+            pts = pts.filter { $0.0 >= from }
+            if let before { pts.insert((from, before.1), at: 0) }      // carry the level into the window
         }
-        return points.reversed()
+        if status.available, let eq = status.account?.equity { pts.append((updated ?? now, eq)) }
+        if pts.count == 1 { pts.insert((pts[0].0.addingTimeInterval(-3600), pts[0].1), at: 0) }
+        return pts.map { (date: $0.0, value: $0.1) }
     }
 
     func change(_ range: MoneyRange) -> Double? {
         let s = series(range)
-        guard let first = s.first?.value, let last = s.last?.value, first != 0 else { return nil }
+        guard s.count > 1, let first = s.first?.value, let last = s.last?.value, first != 0 else { return nil }
         return (last - first) / abs(first) * 100
     }
 
     func refresh() async {
         guard state != .loading else { return }
-        let links = [vaultLink, homeLink].filter { $0.isConfigured && $0.signedIn }
-        guard !links.isEmpty else { state = .signedOut; return }
-        if accounts.isEmpty { state = .loading }
-        var lastError: APIError?
-        var sawNotFound = false
-        for link in links {
-            do {
-                let c = link.client
-                async let a: MoneyAccountsEnvelope = c.get("financial/accounts")
-                async let t: MoneyTransactionsEnvelope = c.get("financial/transactions?limit=100")
-                let (acc, tx) = try await (a, t)
-                // An empty ledger on the Vault may mean it lives on the hub; try the next one before settling.
-                if acc.items.isEmpty && link !== links.last { continue }
-                accounts = acc.items; transactions = tx.items
-                source = link.target; updatedAt = Date()
-                state = acc.items.isEmpty ? .notSetUp : .ok
-                persist()
-                return
-            } catch {
-                let e = (error as? APIError) ?? .unreachable
-                if e == .cancelled { return }
-                if e == .notFound { sawNotFound = true } else { lastError = e }
-            }
+        guard link.isConfigured, link.signedIn else { state = .signedOut; return }
+        if !status.available { state = .loading }
+        do {
+            let s: ErykahStatus = try await link.client.get("erykah/status")
+            status = s; fetchedAt = Date()
+            state = s.available ? .ok : .notSetUp
+            SnapshotFile.save(ErykahSnapshot(status: s, fetchedAt: fetchedAt), file)
+        } catch {
+            let e = (error as? APIError) ?? .unreachable
+            if status.available { state = .ok; return }      // keep the last good numbers on screen
+            if e == .cancelled { state = .idle; return }
+            state = e == .notFound ? .notSetUp : .failed(e.message)
         }
-        if !accounts.isEmpty { state = .ok; return }      // keep the last good numbers on screen
-        if let lastError, !sawNotFound { state = .failed(lastError.message) } else { state = .notSetUp }
-    }
-
-    private func persist() {
-        SnapshotFile.save(MoneySnapshot(accounts: accounts, transactions: transactions,
-                                        source: source?.rawValue, updatedAt: updatedAt), file)
     }
 
     static func money(_ v: Double, cents: Bool = true) -> String {
         v.formatted(.number.precision(.fractionLength(cents ? 2 : 0)).grouping(.automatic))
+    }
+    static func signed(_ v: Double, cents: Bool = true) -> String {
+        (v < 0 ? "−$" : "+$") + money(abs(v), cents: cents)
     }
 }
