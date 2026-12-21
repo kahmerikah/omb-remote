@@ -168,7 +168,9 @@ current job (read from the job's step, old role words still match).
 
 ## Design system
 
-All tokens live in `App/Core/Theme.swift`, built in OKLCH: a dark slate base, blue for selection and the primary
+**Glass look (Dec 2026):** a bright blue backdrop with the app stacked on translucent deep-blue glass panels: rounded tiles, white type, big rounded numerals, orange for "now", colourful squircle keys and a floating dock. Glance opens with a day stack (clock, next event, what's owed, a countdown, keys) and a hub card (devices, lights, Vault, sync, round trip, tasks done).
+
+All tokens live in `App/Core/Theme.swift`, built in OKLCH (the Glance layout before it: a dark slate base, blue for selection and the primary
 action, orange for the brand and for "now", gold for attention (overdue is never red), and one colour per kind of
 block (calendar indigo, hub violet, bookings amber, tasks teal, approvals orange). A spacing scale, nested radii
 computed as inner = outer − padding, a type scale with tabular numbers for anything that changes, the system serif

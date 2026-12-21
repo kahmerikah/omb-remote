@@ -15,12 +15,11 @@ struct TabBar: View {
             item(.glance, count: model.actions.proposals.filter { !$0.remindOnly }.count)
             item(.noda, count: noda.approvals.count + noda.mail.count + noda.texts.count)
             Button { Haptics.tap(); capture() } label: {
-                Image(systemName: Icon.add).font(.system(.title3, weight: .semibold))
-                    .foregroundColor(Palette.shell)
-                    .frame(width: 52, height: 52)
-                    .background(Circle().fill(Palette.accent))
-                    .overlay(Circle().stroke(Palette.lcd, lineWidth: 4))
-                    .offset(y: -10)
+                Image(systemName: Icon.add).font(.system(.title3, weight: .bold))
+                    .foregroundColor(.white)
+                    .frame(width: 50, height: 50)
+                    .background(RoundedRectangle(cornerRadius: Glass.key, style: .continuous).fill(Palette.Key.blue))
+                    .overlay(RoundedRectangle(cornerRadius: Glass.key, style: .continuous).stroke(Color.white.opacity(0.3)))
                     .frame(maxWidth: .infinity)
                     .contentShape(Rectangle())
             }
@@ -29,10 +28,13 @@ struct TabBar: View {
             item(.home, count: 0, led: led(model.homeLink))
             item(.vault, count: vault.unread, led: led(model.vaultLink))
         }
-        .padding(.top, 6)
+        .padding(.vertical, 6)
         .padding(.horizontal, Space.xs)
-        .background(Palette.lcd.ignoresSafeArea(edges: .bottom))
-        .overlay(alignment: .top) { Rectangle().fill(Palette.line).frame(height: 1) }
+        // A floating glass dock, like the one on the Home Screen.
+        .background(RoundedRectangle(cornerRadius: 30, style: .continuous).fill(Palette.lcd))
+        .overlay(RoundedRectangle(cornerRadius: 30, style: .continuous).stroke(Color.white.opacity(0.28)))
+        .padding(.horizontal, Space.m)
+        .padding(.bottom, 2)
     }
 
     private func item(_ t: AppTab, count: Int, led: Color? = nil) -> some View {
@@ -50,21 +52,22 @@ struct TabBar: View {
                                 .transition(.scale(scale: 0.6).combined(with: .opacity).animation(Motion.pop))
                                 .padding(.horizontal, 5).padding(.vertical, 1)
                                 .background(Capsule().fill(Palette.accent))
-                                .overlay(Capsule().stroke(Palette.lcd, lineWidth: 1.5))
+                                .overlay(Capsule().stroke(Palette.shell, lineWidth: 1.5))
                                 .offset(x: 12, y: -6)
                         }
                     }
                     .overlay(alignment: .bottomTrailing) {
                         if let led, count == 0 {
                             Circle().fill(led).frame(width: 6, height: 6)
-                                .overlay(Circle().stroke(Palette.lcd, lineWidth: 1.5))
+                                .overlay(Circle().stroke(Palette.shell, lineWidth: 1.5))
                                 .offset(x: 6, y: 1)
                         }
                     }
                 Text(t.title).font(TypeScale.key)
             }
-            .foregroundColor(on ? Palette.accent : Palette.faint)
+            .foregroundColor(on ? Palette.text : Palette.text.opacity(0.62))
             .frame(maxWidth: .infinity, minHeight: 50)
+            .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(on ? Color.white.opacity(0.18) : Color.clear))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
