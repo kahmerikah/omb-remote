@@ -26,6 +26,7 @@ struct Brief {
     var unsorted = 0
     var alerts: [String] = []        // failed or stale automations, things that need a look
     var vaultUnread = 0
+    var fitness: String?             // the first meal and the workout
 
     static func build(model: AppModel?, calendar: CalendarReader, captures: CaptureStore, now: Date = Date()) -> Brief {
         var b = Brief()
@@ -73,6 +74,7 @@ struct Brief {
         b.approvals = model?.actions.proposals.filter { !$0.remindOnly }.count ?? 0
         b.unsorted = captures.unsorted.count
         b.vaultUnread = model?.vault.unread ?? 0
+        b.fitness = model?.fitness.briefLine(on: now)
         b.alerts = Notifier.shared.runs.filter { $0.needsAttention(now: now) }.map { run in
             run.ok ? "\(run.title) hasn't updated since \(Fmt.ago(run.lastOK, now: now))" : "\(run.title) failed last time"
         }
@@ -131,6 +133,7 @@ struct Brief {
         if let first = plan.first(where: { $0.time != nil && !$0.allDay }), let t = first.time {
             out.append("First: \(first.title) at \(t.formatted(date: .omitted, time: .shortened))")
         }
+        if let fitness { out.append(fitness) }
         out.append(summary)
         if let task = firstTask ?? topTasks.first { out.append("Start with: \(task.text)") }
         if !overdue.isEmpty { out.append(overdue.count == 1 ? "1 overdue item" : "\(overdue.count) overdue items") }

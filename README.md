@@ -19,6 +19,7 @@ screens on underlined tabs at the top.
 | **Home** → List | The shared shopping list |
 | **Home** → Agenda | Upcoming events from the Home dashboard |
 | **Home** → Book | Photo-session bookings (formerly simple_scheduler): confirm, complete, move or cancel, book a client, set hours and closed days |
+| **Home** → Fitness | Today's meals with portions and times, the workout with a place to log sets, and a weigh-in. The next meal is also on Glance. Set up and weekly planning are on the hub's Fitness page, or ask Noda |
 | **Vault** → Status | Unread, sessions, modules, accounts, plus Home ⇄ Vault sync with "Sync now" |
 | **Vault** → Inbox | Vault notifications; tapping one marks it read |
 | **Vault** → Activity | Recent Vault activity, warnings first in the headline |
@@ -92,6 +93,15 @@ webhook, client email (Postmark), SMS (Twilio), Google Calendar and the 24-hour 
 admin side. Anything that emails or texts a client (confirm, complete, cancel, move, book a client) goes through
 the action gate like every other outbound action, and cancelling asks first. New bookings arrive as notifications
 in the next digest; today's sessions show in the morning brief. Payment keys never touch the phone.
+
+## Fitness
+
+The plan is made and kept, encrypted, on $ØMB Home (`backend/fitness`). NODA reads `GET /api/v1/fitness/phone` every ten
+minutes while it's open and in background refresh, and sets the next week of meal and workout alerts on the iPhone itself,
+so they go off when the hub is off. Logging a meal takes its alert away. The first meal and the workout are in the morning
+brief. Meals, sets and weights go straight to the hub and are never written to the activity log. The day's plan is
+cached with the same file protection as everything else. Alerts can be turned off on the Fitness screen. A hub without
+the fitness module just shows a note.
 
 ## Face ID passkeys
 

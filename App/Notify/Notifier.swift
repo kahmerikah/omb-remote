@@ -204,6 +204,29 @@ final class Notifier: ObservableObject {
         return told
     }
 
+    // MARK: meals and workouts
+
+    /// Meal and workout times, kept on the phone so they go off with the hub out of reach. Anything not in the list is
+    /// taken away. iOS keeps at most 64 pending notifications per app, so the soonest 40 leave room for the rest.
+    func setMealAlerts(_ alerts: [FitnessAlert], now: Date = Date()) async {
+        let center = UNUserNotificationCenter.current()
+        let soon = alerts.compactMap { a in a.date.map { (a, $0) } }.filter { $0.1 > now }.sorted { $0.1 < $1.1 }.prefix(40)
+        let keep = Set(soon.map { "fit.\($0.0.id)" })
+        let pending = await center.pendingNotificationRequests().map(\.identifier)
+        center.removePendingNotificationRequests(withIdentifiers: pending.filter { $0.hasPrefix("fit.") && !keep.contains($0) })
+        for (a, fire) in soon {
+            let c = UNMutableNotificationContent()
+            c.title = a.title
+            c.body = a.body
+            c.sound = .default
+            c.interruptionLevel = .active
+            c.threadIdentifier = "fitness"
+            c.categoryIdentifier = "fitness"
+            let trigger = UNTimeIntervalNotificationTrigger(timeInterval: max(1, fire.timeIntervalSince(now)), repeats: false)
+            try? await center.add(UNNotificationRequest(identifier: "fit.\(a.id)", content: c, trigger: trigger))
+        }
+    }
+
     // MARK: digests
 
     /// Rebuilds the next morning, midday and evening digests from what's queued.

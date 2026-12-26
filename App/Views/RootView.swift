@@ -134,7 +134,7 @@ struct RootView: View {
             PlannerScreen(captures: model.captures, calendar: model.calendar, capture: { model.showCapture = true })
         } else if tab == .glance {
             TodayScreen(actions: model.actions, captures: model.captures, calendar: model.calendar,
-                        noda: model.noda, home: model.home, vault: model.vault, openTab: { select($0) },
+                        noda: model.noda, home: model.home, vault: model.vault, fitness: model.fitness, openTab: { select($0) },
                         openDial: { showDial = true })
         } else if !link.isConfigured || !link.signedIn {
             SignInScreen(link: link).id(link.target).padding(Space.l)
@@ -176,6 +176,7 @@ struct RootView: View {
                 case .list: ListScreen(store: model.home)
                 case .agenda: AgendaScreen(store: model.home)
                 case .bookings: BookingsScreen(store: model.bookings)
+                case .fitness: FitnessScreen(store: model.fitness)
                 }
             }
         }

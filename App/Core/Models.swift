@@ -36,18 +36,18 @@ enum AppTab: String, CaseIterable, Identifiable {
 }
 
 enum HomeMode: String, CaseIterable, Identifiable {
-    case devices, remote, list, agenda, bookings
+    case devices, remote, list, agenda, bookings, fitness
     var id: String { rawValue }
     var title: String {
         switch self {
         case .devices: return "Devices"; case .remote: return "Remote"; case .list: return "List"
-        case .agenda: return "Agenda"; case .bookings: return "Book"
+        case .agenda: return "Agenda"; case .bookings: return "Book"; case .fitness: return "Fitness"
         }
     }
     var icon: String {
         switch self {
         case .devices: return Icon.devices; case .remote: return Icon.remote; case .list: return Icon.list
-        case .agenda: return Icon.agenda; case .bookings: return Icon.bookings
+        case .agenda: return Icon.agenda; case .bookings: return Icon.bookings; case .fitness: return Icon.fitness
         }
     }
 }

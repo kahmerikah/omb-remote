@@ -116,6 +116,7 @@ enum Icon {
     static let reply = "arrowshape.turn.up.left"
     static let ahead = "binoculars"
     static let bookings = "camera"
+    static let fitness = "fork.knife"
     static let approve = "hand.raised"
     static let checklist = "checklist.unchecked"
     static let checkCircle = "checkmark.circle"

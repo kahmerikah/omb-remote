@@ -59,7 +59,7 @@ struct SettingsView: View {
 
                 Section {
                     Button("Clear saved data on this iPhone", role: .destructive) {
-                        model.home.clear(); model.vault.clear(); Haptics.success()
+                        model.home.clear(); model.vault.clear(); model.fitness.clear(); Haptics.success()
                     }
                 } footer: {
                     Text("The last Home and Vault data is kept on this iPhone, encrypted while it's locked and left out of iCloud backups, so the remote opens instantly. Passwords are never saved by NODA.")

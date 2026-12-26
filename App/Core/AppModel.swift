@@ -67,6 +67,7 @@ final class AppModel: ObservableObject {
     let home: HomeStore
     let bookings: BookingStore
     let noda: NodaStore
+    let fitness: FitnessStore
     let vault: VaultStore
     let money: MoneyStore
     let tailnet = Tailnet()
@@ -103,6 +104,7 @@ final class AppModel: ObservableObject {
         home = HomeStore(link: homeLink, actions: actions)
         bookings = BookingStore(link: homeLink, actions: actions)
         noda = NodaStore(link: homeLink, actions: actions)
+        fitness = FitnessStore(link: homeLink, actions: actions)
         vault = VaultStore(link: vaultLink, homeLink: homeLink, actions: actions)
         money = MoneyStore(link: homeLink)
         target = Target(rawValue: UserDefaults.standard.string(forKey: "ui.target") ?? "") ?? .home
@@ -140,6 +142,7 @@ final class AppModel: ObservableObject {
             await self.bookings.refresh()
             await self.vault.refresh()
             await self.noda.refresh()
+            await self.fitness.refresh()
         }
         auditSync = AuditSync(actions: actions, link: homeLink)
         // The 7:00 notification carries the brief, built from what's on the phone when it's scheduled.
@@ -184,6 +187,7 @@ final class AppModel: ObservableObject {
         case .vault: await vault.refresh()
         }
         await noda.refresh()
+        await fitness.refresh()
     }
 
     private func kick() { Task { await refreshActive() } }
@@ -230,6 +234,7 @@ final class AppModel: ObservableObject {
         poller = nil
         home.persist()
         vault.persist()
+        fitness.persist()
     }
 
     private func restartPolling() {
@@ -363,7 +368,7 @@ final class AppModel: ObservableObject {
         await l.client.signOut()
         l.signedIn = false
         l.phase = .idle
-        if t == .home { home.clear(); bookings.clear(); noda.clear() } else { vault.clear() }
+        if t == .home { home.clear(); bookings.clear(); noda.clear(); fitness.clear() } else { vault.clear() }
     }
 
     func setAddress(_ t: Target, _ value: String) async {

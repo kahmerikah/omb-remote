@@ -12,12 +12,14 @@ struct TodayScreen: View {
     @ObservedObject var noda: NodaStore
     @ObservedObject var home: HomeStore
     @ObservedObject var vault: VaultStore
+    @ObservedObject var fitness: FitnessStore
     var openTab: (AppTab) -> Void = { _ in }
     var openDial: () -> Void = {}
     @EnvironmentObject private var tailnet: Tailnet
     @State private var open: Proposal?
     @State private var openItem: UUID?
     @State private var showLog = false
+    @State private var showFitness = false
     @State private var showTriage = false
     @State private var showParked = false
     @State private var showWrapUp = false
@@ -38,6 +40,7 @@ struct TodayScreen: View {
         }
         .sheet(isPresented: $showTriage) { TriageSheet(store: captures) }
         .sheet(isPresented: $showParked) { ParkedSheet(store: captures) }
+        .sheet(isPresented: $showFitness) { FitnessSheet(store: fitness) }
         .sheet(isPresented: $showWrapUp) { WrapUpSheet(store: captures) }
         .sheet(isPresented: $showLog) {
             NavigationStack { AuditLogView(actions: actions) }.tint(Palette.accent).sensitive(.activity)
@@ -68,6 +71,8 @@ struct TodayScreen: View {
                         }
                     }
                 }
+
+                FitnessGlanceCard(store: fitness, now: now, open: { showFitness = true })
 
                 hubStack(now: now)
 
