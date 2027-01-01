@@ -18,7 +18,7 @@ struct FitnessScreen: View {
         .scrollDismissesKeyboard(.interactively)
         .refreshable { await store.refresh(force: true) }
         .task { await store.refresh(force: true) }
-        .onDisappear { store.persist(); store.note = nil }
+        .onDisappear { store.persist(); store.note = nil; store.listNote = nil }
         .alert("What did you have?", isPresented: Binding(get: { other != nil }, set: { if !$0 { other = nil } })) {
             TextField("Calories, if you know", text: $kcal).keyboardType(.numberPad)
             Button("Log it") {
@@ -64,6 +64,7 @@ struct FitnessScreen: View {
                 EmptyState(icon: Icon.fitness, title: "No plan for today",
                            message: "Ask Noda to “plan my fitness week”, or draft one on the hub's Fitness page. If you already have one, pull down to refresh.")
             }
+            ShoppingCard(store: store)
             MeasureCard(store: store, unit: store.feed?.today?.unit ?? "lb")
             GlassStack(padding: Space.m) {
                 Toggle("Meal and workout alerts", isOn: $store.alertsOn)
@@ -314,6 +315,26 @@ private struct WorkoutCard: View {
     }
 
     static func plain(_ v: Double) -> String { v == v.rounded() ? String(Int(v)) : String(format: "%.1f", v) }
+}
+
+private struct ShoppingCard: View {
+    @ObservedObject var store: FitnessStore
+
+    var body: some View {
+        GlassStack(padding: Space.m) {
+            Text("Shopping").font(TypeScale.title).foregroundColor(Palette.textDim).accessibilityAddTraits(.isHeader)
+            Text("Puts this week's food on Noda's shopping list. Things you've ticked off aren't added again.")
+                .font(TypeScale.caption).foregroundColor(Palette.faint).fixedSize(horizontal: false, vertical: true)
+            Button("Build shopping list") {
+                Haptics.tap()
+                Task { await store.buildList() }
+            }
+            .buttonStyle(SecondaryButtonStyle()).disabled(store.busy)
+            if let said = store.listNote {
+                Text(said).font(TypeScale.body).foregroundColor(Palette.textDim).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
 }
 
 private struct MeasureCard: View {

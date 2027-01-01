@@ -131,6 +131,8 @@ final class FitnessStore: ObservableObject {
     @Published private(set) var busy = false
     /// What happened with the last thing you logged.
     @Published var note: String?
+    /// What happened with the shopping list button.
+    @Published var listNote: String?
     /// Set when you report a warning sign: the hub's advice, shown until you close it.
     @Published var stop: String?
     @Published var drafts: [String: [SetDraft]] = [:]
@@ -234,7 +236,7 @@ final class FitnessStore: ObservableObject {
 
     func clear() {
         generation += 1
-        feed = nil; fetchedAt = nil; drafts = [:]; draftDay = nil; note = nil; stop = nil; phase = .idle
+        feed = nil; fetchedAt = nil; drafts = [:]; draftDay = nil; note = nil; listNote = nil; stop = nil; phase = .idle
         SnapshotFile.remove(file)
         Task { await schedule() }
     }
@@ -256,6 +258,15 @@ final class FitnessStore: ObservableObject {
 
     func tick(_ habit: FitnessHabit) async {
         await submit("fitness/habit", ["id": habit.id, "done": !habit.done], "Tick a habit", done: habit.done ? "Unticked." : "Done.")
+    }
+
+    /// Puts this week's food on Noda's shopping list. What you've ticked off stays ticked and isn't added again.
+    func buildList() async {
+        listNote = nil
+        await submit("fitness/shopping", [:], "Build the shopping list", done: "Noda's shopping list has this week's food. It's under Home, List.")
+        // Said next to the button, since the usual place is at the top of the screen.
+        listNote = note
+        note = nil
     }
 
     /// Only the numbers you filled in, in the units your plan uses.
@@ -307,6 +318,8 @@ final class FitnessStore: ObservableObject {
         } catch APIError.server(400) {
             note = path == "fitness/measure"
                 ? "That didn't save. If it's right but a big change, log it on the hub's Fitness page and tick the box there."
+                : path == "fitness/shopping"
+                ? "There's no week to shop for yet. Plan your week and start it on the hub's Fitness page first."
                 : "The hub didn't accept that. Pull down to refresh, then try again."
         } catch {
             note = ((error as? APIError) ?? .unreachable).message
