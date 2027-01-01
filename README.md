@@ -19,7 +19,7 @@ screens on underlined tabs at the top.
 | **Home** → List | The shared shopping list |
 | **Home** → Agenda | Upcoming events from the Home dashboard |
 | **Home** → Book | Photo-session bookings (formerly simple_scheduler): confirm, complete, move or cancel, book a client, set hours and closed days |
-| **Home** → Fitness | Today's meals with portions and times, the workout with a place to log sets, and a weigh-in. The next meal is also on Glance. Set up and weekly planning are on the hub's Fitness page, or ask Noda |
+| **Home** → Fitness | Today's meals with portions and times, daily habits to tick off, the workout with a place to log sets, and a weigh-in. The next meal is also on Glance. Set up and weekly planning are on the hub's Fitness page, or ask Noda |
 | **Vault** → Status | Unread, sessions, modules, accounts, plus Home ⇄ Vault sync with "Sync now" |
 | **Vault** → Inbox | Vault notifications; tapping one marks it read |
 | **Vault** → Activity | Recent Vault activity, warnings first in the headline |

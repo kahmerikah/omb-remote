@@ -58,6 +58,7 @@ struct FitnessScreen: View {
             if let day = store.today(now: now) {
                 headline(day, now: now)
                 meals(day, now: now)
+                if let h = day.habits, !h.isEmpty { HabitsCard(store: store, habits: h) }
                 if let w = day.workout { WorkoutCard(store: store, workout: w, unit: day.unit) }
             } else {
                 EmptyState(icon: Icon.fitness, title: "No plan for today",
@@ -176,6 +177,39 @@ private struct MealRow: View {
             Button("Skipped") { log("skipped") }.buttonStyle(SecondaryButtonStyle())
         }
         .disabled(busy)
+    }
+}
+
+private struct HabitsCard: View {
+    @ObservedObject var store: FitnessStore
+    let habits: [FitnessHabit]
+
+    var body: some View {
+        GlassStack(padding: Space.m) {
+            Text("Daily habits").font(TypeScale.title).foregroundColor(Palette.textDim).accessibilityAddTraits(.isHeader)
+            ForEach(habits) { h in
+                Button {
+                    Haptics.tap()
+                    Task { await store.tick(h) }
+                } label: {
+                    HStack(alignment: .firstTextBaseline, spacing: Space.m) {
+                        Image(systemName: h.done ? Icon.checkCircle : "circle")
+                            .foregroundColor(h.done ? Palette.ok : Palette.faint).frame(width: 24)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(h.name).font(TypeScale.title).foregroundColor(h.done ? Palette.faint : Palette.text)
+                            Text(h.detail).font(TypeScale.caption).foregroundColor(Palette.textDim)
+                        }
+                        .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 0)
+                    }
+                    .frame(minHeight: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain).disabled(store.busy)
+                .accessibilityAddTraits(h.done ? .isSelected : [])
+                .accessibilityHint(h.done ? "Unticks it" : "Ticks it off")
+                .row()
+            }
+        }
     }
 }
 

@@ -64,6 +64,14 @@ struct FitnessWorkout: Codable, Equatable {
     var date: Date? { Fmt.date(when) }
 }
 
+/// A small daily habit: a walk, B12, the day's tea. The hub decides which ones show.
+struct FitnessHabit: Codable, Equatable, Identifiable {
+    var id: String
+    var name: String
+    var detail: String
+    var done: Bool
+}
+
 struct FitnessDay: Codable, Equatable {
     var day: String
     var planned: Bool
@@ -75,6 +83,8 @@ struct FitnessDay: Codable, Equatable {
     var workout: FitnessWorkout?
     var units: String?
     var steps: String?
+    /// Missing on a hub from before habits.
+    var habits: [FitnessHabit]?
 
     var unit: String { units == "metric" ? "kg" : "lb" }
 }
@@ -242,6 +252,10 @@ final class FitnessStore: ObservableObject {
         var body: [String: Any] = ["slot": meal.slot, "how": how]
         if let kcal { body["kcal"] = kcal }
         await submit("fitness/meal", body, "Log a meal", done: how == "skipped" ? "\(meal.label) skipped." : "\(meal.label) logged.")
+    }
+
+    func tick(_ habit: FitnessHabit) async {
+        await submit("fitness/habit", ["id": habit.id, "done": !habit.done], "Tick a habit", done: habit.done ? "Unticked." : "Done.")
     }
 
     /// Only the numbers you filled in, in the units your plan uses.
